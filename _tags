@@ -1,1 +1,1 @@
-true: package(batteries), package(cryptokit)
+true: package(batteries), package(cryptokit), package(gsl)

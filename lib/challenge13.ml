@@ -43,7 +43,7 @@ let profile_from_cookie cookie_str =
   let map = Hashtbl.create 10 in
   List.iter
     (fun (k, v) -> Hashtbl.replace map k v)
-    (List.map (fun item -> String.split item "=") (String.nsplit cookie_str "&"));
+    (List.map (fun item -> String.split item ~by:"=") (String.split_on_string cookie_str ~by:"&"));
   map
 
 let profile_for email =
@@ -71,7 +71,6 @@ let run () =
   List.iter
     (fun (k,v) -> assert (String.equal (Hashtbl.find p k) v))
     [("foo","bar");("baz","qux");("zap","zazzle")];
-  let q = profile_for "lucky@example.com" in
   let ciphertext = encrypted_profile_for "lucky@example.com" in
   assert (String.starts_with (Hashtbl.find (decrypt_profile_for ciphertext) "role") "user");
   let blocksize = 16 in

@@ -3,8 +3,8 @@ open Bits
 type mode = CBC | ECB
 let mode_to_string mode = match mode with CBC -> "CBC" | ECB -> "ECB"
 
-let aes_encrypt key = Cryptokit.Cipher.aes ~mode:ECB key Cryptokit.Cipher.Encrypt
-let aes_decrypt key = Cryptokit.Cipher.aes ~mode:ECB key Cryptokit.Cipher.Decrypt
+let aes_encrypt key = Cryptokit.Cipher.aes ~mode:ECB key Cryptokit.Cipher.Encrypt [@alert "-crypto"]
+let aes_decrypt key = Cryptokit.Cipher.aes ~mode:ECB key Cryptokit.Cipher.Decrypt [@alert "-crypto"]
 
 let transform_bytes transform bytes =
   Bytes.of_string (Cryptokit.transform_string transform (Bytes.to_string bytes))

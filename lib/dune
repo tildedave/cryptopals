@@ -1,0 +1,3 @@
+(library
+ (name cryptopals)
+ (libraries batteries cryptokit))

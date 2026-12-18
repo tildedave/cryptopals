@@ -41,7 +41,7 @@ let rec take l n =
     | x :: xs -> x :: (take xs (n - 1));;
 
 let rec replace_all str sub by =
-  let b, s = String.replace str sub by in if b then replace_all s sub by else s
+  let b, s = String.replace ~str ~sub ~by in if b then replace_all s sub by else s
 
 let assert_strings_equal str expected = assert (String.equal str expected)
 

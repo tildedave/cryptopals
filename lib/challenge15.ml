@@ -31,7 +31,7 @@ let run () =
   let test_plaintext_failure plaintext =
     let failed = ref false in
     begin
-      try strip_pkcs7_padding (Bytes.of_string plaintext) 16; ()
+      try ignore (strip_pkcs7_padding (Bytes.of_string plaintext) 16)
       with Bad_Padding -> failed := true
     end;
     assert !failed in

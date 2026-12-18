@@ -1,4 +1,6 @@
-let _ =
+open Cryptopals
+
+let () =
     Challenge1.run();
     Challenge2.run();
     Challenge3.run();
@@ -18,5 +20,6 @@ let _ =
     Challenge18.run();
     Challenge19.run();
     Challenge20.run();
+    (* Challenge21.run(); *)
     ()
 ;;
