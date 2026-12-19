@@ -43,10 +43,16 @@ Most modern cryptography relies on CTR mode to adapt block ciphers into stream c
 
 let run () =
   Printf.printf "*** CHALLENGE 18: Implement CTR, the stream cipher mode ***\n";
-  let cool_string = "L77na/nrFsKvynd6HzOoG7GHTLXsTVu9qvY/2syLXzhPweyyMTJULu/6/kXX0KSvoOLSFQ==" in
-  let plaintext = ctr_stream_cipher "YELLOW SUBMARINE" 0 (from_base64_string cool_string) in
+  let cool_string =
+    "L77na/nrFsKvynd6HzOoG7GHTLXsTVu9qvY/2syLXzhPweyyMTJULu/6/kXX0KSvoOLSFQ=="
+  in
+  let plaintext =
+    ctr_stream_cipher "YELLOW SUBMARINE" 0 (from_base64_string cool_string)
+  in
   Printf.printf "%s\n" (Bytes.to_string plaintext);
-  assert_strings_equal (Bytes.to_string plaintext) "Yo, VIP Let's kick it Ice, Ice, baby Ice, Ice, baby I";
+  assert_strings_equal
+    (Bytes.to_string plaintext)
+    "Yo, VIP Let's kick it Ice, Ice, baby Ice, Ice, baby I";
   let ciphertext = ctr_stream_cipher "YELLOW SUBMARINE" 0 plaintext in
   assert_strings_equal (to_base64_string ciphertext) cool_string;
   Printf.printf "🎉 All assertions complete! 🎉\n";

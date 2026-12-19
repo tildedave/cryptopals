@@ -21,13 +21,21 @@ The file here is intelligible (somewhat) when CBC decrypted against "YELLOW SUBM
 let run () =
   Stdio.printf "*** CHALLENGE 10: Implement CBC mode ***\n";
   let iv = Bytes.make 16 (Option.value_exn @@ Char.of_int 0) in
-  let s = Crypto.aes_cbc_encrypt (Bytes.of_string "YELLOW SUBMARINE") "YELLOW SUBMARINE" iv in
+  let s =
+    Crypto.aes_cbc_encrypt
+      (Bytes.of_string "YELLOW SUBMARINE")
+      "YELLOW SUBMARINE" iv
+  in
   let d = Crypto.aes_cbc_decrypt s "YELLOW SUBMARINE" iv in
   assert (String.equal (Bytes.to_string d) "YELLOW SUBMARINE");
-  let cipher = from_base64_string (String.concat ~sep:"" (file_to_lines "10.txt")) in
+  let cipher =
+    from_base64_string (String.concat ~sep:"" (file_to_lines "10.txt"))
+  in
   let decrypted = Crypto.aes_cbc_decrypt cipher "YELLOW SUBMARINE" iv in
   let reencrypted = Crypto.aes_cbc_encrypt decrypted "YELLOW SUBMARINE" iv in
   assert (String.equal (to_hex_string cipher) (to_hex_string reencrypted));
-  assert (String.is_substring (Bytes.to_string decrypted) ~substring:"Play that funky music white boy");
+  assert (
+    String.is_substring
+      (Bytes.to_string decrypted)
+      ~substring:"Play that funky music white boy");
   Stdio.printf "🎉 All assertions complete! 🎉\n"
-;;

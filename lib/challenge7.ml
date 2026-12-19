@@ -21,11 +21,15 @@ Easiest way: use OpenSSL::Cipher and give it AES-128-ECB as the cipher.
 
 let run () =
   Stdio.printf "*** CHALLENGE 7: AES in ECB mode ***\n";
-  let cipher = from_base64_string (String.concat ~sep:"" (file_to_lines "7.txt")) in
+  let cipher =
+    from_base64_string (String.concat ~sep:"" (file_to_lines "7.txt"))
+  in
   let key = "YELLOW SUBMARINE" in
   let plaintext = Crypto.aes_ecb_decrypt cipher key in
-  assert (String.is_substring (Stdlib.Bytes.to_string plaintext) ~substring:"Play that funky music white boy");
+  assert (
+    String.is_substring
+      (Stdlib.Bytes.to_string plaintext)
+      ~substring:"Play that funky music white boy");
   let reencrypted = Crypto.aes_ecb_encrypt plaintext key in
   assert (String.equal (to_hex_string cipher) (to_hex_string reencrypted));
   Stdio.printf "🎉 All assertions complete! 🎉\n"
-;;

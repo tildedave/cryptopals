@@ -24,4 +24,3 @@ let run () =
   assert (equal_int (Char.to_int (Bytes.get s 19)) 4);
   Stdio.printf "%s %d\n" (Bytes.to_string s) (Bytes.length s);
   Stdio.printf "🎉 All assertions complete! 🎉\n"
-;;

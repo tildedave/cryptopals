@@ -25,16 +25,18 @@ Crypto nerds know where we're going with this. Bear with us.
 let run () =
   Printf.printf "*** CHALLENGE 15: PKCS#7 padding validation ***\n";
   let test_plaintext plaintext expected =
-    assert (String.equal
-      (Bytes.to_string (strip_pkcs7_padding (Bytes.of_string plaintext) 16))
-      expected) in
+    assert (
+      String.equal
+        (Bytes.to_string (strip_pkcs7_padding (Bytes.of_string plaintext) 16))
+        expected)
+  in
   let test_plaintext_failure plaintext =
     let failed = ref false in
-    begin
-      try ignore (strip_pkcs7_padding (Bytes.of_string plaintext) 16)
-      with Bad_Padding -> failed := true
+    begin try ignore (strip_pkcs7_padding (Bytes.of_string plaintext) 16)
+    with Bad_Padding -> failed := true
     end;
-    assert !failed in
+    assert !failed
+  in
   test_plaintext "ICE ICE BABY\x04\x04\x04\x04" "ICE ICE BABY";
   test_plaintext_failure "ICE ICE BABY\x05\x05\x05\x05";
   test_plaintext_failure "ICE ICE BABY\x01\x02\x03\x04";

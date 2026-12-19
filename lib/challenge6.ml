@@ -34,30 +34,41 @@ This code is going to turn out to be surprisingly useful later on. Breaking repe
 
 let split_bytes bytes size =
   let buckets = Hashtbl.create (module Int) ~size in
-    List.iter ~f:(fun k -> Hashtbl.set buckets ~key:k ~data:Stdlib.Bytes.empty) (range 0 size);
-    Stdlib.Bytes.iteri (fun n c ->
+  List.iter
+    ~f:(fun k -> Hashtbl.set buckets ~key:k ~data:Stdlib.Bytes.empty)
+    (range 0 size);
+  Stdlib.Bytes.iteri
+    (fun n c ->
       let k = n % size in
       let bucket = Hashtbl.find_exn buckets k in
       (* this is stupid inefficient *)
-      Hashtbl.set buckets ~key:k ~data:(Stdlib.Bytes.cat bucket (Bytes.make 1 c))
-    ) bytes;
-    List.fold ~f:(fun acc n -> Hashtbl.find_exn buckets n :: acc) ~init:[] (List.rev (range 0 size))
+      Hashtbl.set buckets ~key:k
+        ~data:(Stdlib.Bytes.cat bucket (Bytes.make 1 c)))
+    bytes;
+  List.fold
+    ~f:(fun acc n -> Hashtbl.find_exn buckets n :: acc)
+    ~init:[]
+    (List.rev (range 0 size))
 
 let run () =
   Stdio.printf "*** CHALLENGE 6: Break repeating-key XOR ***\n";
-  let cipher = from_base64_string (String.concat ~sep:"" (file_to_lines "6.txt")) in
+  let cipher =
+    from_base64_string (String.concat ~sep:"" (file_to_lines "6.txt"))
+  in
   let guessed_keysize = 29 in
   let key = Bytes.create guessed_keysize in
   let buckets = split_bytes cipher guessed_keysize in
   begin
-    List.iteri ~f:(fun k v ->
-      let (i, s, loser, candidate) = Decrypto.brute_force_single_xor v in
-      Bytes.set key k (Char.of_int i |> Option.value_exn)
-    ) buckets;
+    List.iteri
+      ~f:(fun k v ->
+        let i, s, loser, candidate = Decrypto.brute_force_single_xor v in
+        Bytes.set key k (Char.of_int i |> Option.value_exn))
+      buckets;
     Stdio.printf "key=%s\n" (Bytes.to_string key);
     let solution = repeating_key_xor cipher (Bytes.to_string key) in
     assert (String.equal (Bytes.to_string key) "Terminator X: Bring the noise");
-    assert (String.is_substring (Bytes.to_string solution) ~substring:"Play that funky music white boy");
+    assert (
+      String.is_substring (Bytes.to_string solution)
+        ~substring:"Play that funky music white boy");
     Stdio.printf "🎉 All assertions complete! 🎉\n"
   end
-;;

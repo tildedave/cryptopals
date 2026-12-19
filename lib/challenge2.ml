@@ -25,5 +25,8 @@ let run () =
   Stdio.printf "*** CHALLENGE 2: Fixed XOR ***\n";
   let s1 = from_hex_string "1c0111001f010100061a024b53535009181c" in
   let s2 = from_hex_string "686974207468652062756c6c277320657965" in
-  assert (String.equal (to_hex_string (fixed_xor s1 s2)) "746865206b696420646f6e277420706c6179");
-  Stdio.printf "🎉 All assertions complete! 🎉\n";;
+  assert (
+    String.equal
+      (to_hex_string (fixed_xor s1 s2))
+      "746865206b696420646f6e277420706c6179");
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
