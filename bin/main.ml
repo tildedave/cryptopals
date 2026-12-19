@@ -1,6 +1,7 @@
 open Cryptopals
 
 let () =
+    Random.self_init ();
     Challenge1.run();
     Challenge2.run();
     Challenge3.run();
