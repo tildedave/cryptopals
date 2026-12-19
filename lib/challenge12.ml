@@ -1,4 +1,4 @@
-open Batteries
+open Base
 open Crypto
 open Decrypto
 open Encoding
@@ -38,27 +38,27 @@ Repeat for the next byte.
 *)
 
 let random_key = Bytes.to_string (Bits.random_bytes 16)
-let magic_text = (BatEnum.fold (^) "" (File.lines_of "12.txt"))
+let magic_text = (String.concat ~sep:"" (file_to_lines "12.txt"))
 
 let encryption_oracle input =
-  let combined_input = (Bytes.cat input (from_base64_string magic_text)) in
+  let combined_input = (Stdlib.Bytes.cat input (from_base64_string magic_text)) in
   let padded_input = pad_to_blocksize pad_pkcs7 combined_input 16 in
   Crypto.aes_ecb_encrypt padded_input random_key
 
 let run () =
-  Printf.printf "*** CHALLENGE 12: Byte-at-a-time ECB decryption (Simple) ***\n";
+  Stdio.printf "*** CHALLENGE 12: Byte-at-a-time ECB decryption (Simple) ***\n";
   let blocksize = guess_blocksize encryption_oracle in
   if is_ecb encryption_oracle blocksize then
     begin
       let secret_length = guess_secret_length encryption_oracle blocksize 0 in
-      let decrypted = List.fold_left (fun bytes n ->
+      let decrypted = List.fold ~f:(fun bytes n ->
         let b = guess_byte encryption_oracle bytes 0 blocksize in
-        Bytes.cat bytes (Bytes.make 1 (Char.chr b)))
-        (Bytes.create 0)
+        Stdlib.Bytes.cat bytes (Bytes.make 1 (Stdlib.Char.chr b)))
+        ~init:(Bytes.create 0)
         (Util.range 0 secret_length) in
-        assert (String.starts_with (Bytes.to_string decrypted) (Bytes.to_string (from_base64_string magic_text)))
+        assert (String.is_prefix (Bytes.to_string decrypted) ~prefix:(Bytes.to_string (from_base64_string magic_text)))
     end
   else
     assert false;
   ();
-  Printf.printf "🎉 All assertions complete! 🎉\n"
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
