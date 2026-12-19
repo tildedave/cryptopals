@@ -1,4 +1,4 @@
-open Batteries
+open Base
 open Bits
 open Encoding
 open Util
@@ -19,47 +19,47 @@ Solve the resulting concatenation of ciphertexts as if for repeating- key XOR, w
 *)
 
 let split_bytes byte_list size =
-  let buckets = Hashtbl.create size in
-    List.iter (fun k -> Hashtbl.add buckets k Bytes.empty) (range 0 size);
-    List.iter (fun bytes ->
-      Bytes.iteri
+  let buckets = Hashtbl.create (module Int) ~size in
+    List.iter ~f:(fun k -> Hashtbl.set buckets ~key:k ~data:Stdlib.Bytes.empty) (range 0 size);
+    List.iter ~f:(fun bytes ->
+      Stdlib.Bytes.iteri
         (fun n c ->
-          let bucket = Hashtbl.find buckets n in
+          let bucket = Hashtbl.find_exn buckets n in
           (* this is stupid inefficient *)
-          Hashtbl.replace buckets n (Bytes.cat bucket (Bytes.make 1 c)))
+          Hashtbl.set buckets ~key:n ~data:(Stdlib.Bytes.cat bucket (Bytes.make 1 c)))
         bytes)
       byte_list;
-    List.fold_left (fun acc n -> Hashtbl.find buckets n :: acc) [] (List.rev (range 0 size))
+    List.fold ~f:(fun acc n -> Hashtbl.find_exn buckets n :: acc) ~init:[] (List.rev (range 0 size))
 
 let break_fixed_nonce_ctr ciphers =
-  let keysize = List.fold_left
-    (fun acc bytes -> let len = Bytes.length bytes in if len < acc then len else acc)
-    Int.max_num
+  let keysize = List.fold
+    ~f:(fun acc bytes -> let len = Bytes.length bytes in if len < acc then len else acc)
+    ~init:Int.max_value
     ciphers in
-  let truncated_ciphers = List.map (fun bytes -> Bytes.sub bytes 0 keysize) ciphers in
+  let truncated_ciphers = List.map ~f:(fun bytes -> Bytes.sub bytes ~pos:0 ~len:keysize) ciphers in
   let keystream = Bytes.create keysize in
   let buckets = split_bytes truncated_ciphers keysize in
-  List.iteri (fun n v ->
+  List.iteri ~f:(fun n v ->
     let (i, score, loser_score, candidate) = Decrypto.brute_force_single_xor v in
-    Bytes.set keystream n (Char.chr i)
+    Bytes.set keystream n (Stdlib.Char.chr i)
   ) buckets;
-  List.map (fun bytes -> fixed_xor keystream bytes) truncated_ciphers
+  List.map ~f:(fun bytes -> fixed_xor keystream bytes) truncated_ciphers
 
 let run () =
-  Printf.printf "*** CHALLENGE 20: Break fixed-nonce CTR statistically ***\n";
-  let ciphers = List.of_enum (BatEnum.map from_base64_string (File.lines_of "20.txt")) in
+  Stdio.printf "*** CHALLENGE 20: Break fixed-nonce CTR statistically ***\n";
+  let ciphers = List.map ~f:from_base64_string (file_to_lines "20.txt") in
   let decrypted_ciphers = break_fixed_nonce_ctr ciphers in
-  List.iteri (fun n line -> Printf.printf "n=%d line=%s\n" n (Bytes.to_string line))
-    (List.take 5 decrypted_ciphers);
+  List.iteri ~f:(fun n line -> Stdio.printf "n=%d line=%s\n" n (Bytes.to_string line))
+    (List.take decrypted_ciphers 5);
   assert_strings_equal "i'm rated \"R\"...this is a warning, ya better void / Po"
-    (Bytes.to_string (List.nth decrypted_ciphers 0));
+    (Bytes.to_string (List.nth_exn decrypted_ciphers 0));
   assert_strings_equal "this is off limits, so your visions are blurry / All y"
-    (Bytes.to_string (List.nth decrypted_ciphers 9));
+    (Bytes.to_string (List.nth_exn decrypted_ciphers 9));
   (* let's test this method on the strings from challenge 19 too *)
   let decrypted_challenge19_ciphers = break_fixed_nonce_ctr Challenge19.encrypted_lines in
-  List.iteri (fun n line -> Printf.printf "n=%d line=%s\n" n (Bytes.to_string line))
-    (List.take 5 decrypted_challenge19_ciphers);
+  List.iteri ~f:(fun n line -> Stdio.printf "n=%d line=%s\n" n (Bytes.to_string line))
+    (List.take decrypted_challenge19_ciphers 5);
   assert_strings_equal "i have met them at c"
-    (Bytes.to_string (List.nth decrypted_challenge19_ciphers 0));
-  Printf.printf "🎉 All assertions complete! 🎉\n";
+    (Bytes.to_string (List.nth_exn decrypted_challenge19_ciphers 0));
+  Stdio.printf "🎉 All assertions complete! 🎉\n";
   ()

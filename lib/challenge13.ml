@@ -1,4 +1,4 @@
-open Batteries
+open Base
 open Encoding
 open Padding
 open Util
@@ -40,19 +40,17 @@ Using only the user input to profile_for() (as an oracle to generate "valid" cip
 *)
 
 let profile_from_cookie cookie_str =
-  let map = Hashtbl.create 10 in
+  let map = Hashtbl.create (module String) ~size:10 in
   List.iter
-    (fun (k, v) -> Hashtbl.replace map k v)
-    (List.map (fun item -> String.split item ~by:"=") (String.split_on_string cookie_str ~by:"&"));
+    ~f:(fun (k, v) -> Hashtbl.set map ~key:k ~data:v)
+    (List.map ~f:(fun item -> match String.split item ~on:'=' with [a; b] -> (a, b) | _ -> failwith "invalid cookie string") (String.split cookie_str ~on:'&'));
   map
 
 let profile_for email =
-  let safe_email = String.replace_chars
-    (fun c -> if c == '&' || c == '=' then "" else String.of_char c) email in
-  List.fold_left
-    (fun acc (k, v) -> (if String.length acc == 0 then "" else acc ^ "&") ^ k ^ "=" ^ v)
-    ""
-    [("email", safe_email);("uid", String.of_int 10);("role", "user")]
+  let safe_email = String.filter ~f:(fun c -> if equal_char c '&' || equal_char c '=' then false else true) email in
+  List.fold ~f:(fun acc (k, v) -> (if String.is_empty acc then "" else acc ^ "&") ^ k ^ "=" ^ v)
+    ~init:""
+    [("email", safe_email);("uid", Int.to_string 10);("role", "user")]
 
 let random_key = Bytes.to_string (Bits.random_bytes 16)
 
@@ -66,25 +64,25 @@ let decrypt_profile_for ciphertext =
   profile_from_cookie (Bytes.to_string decrypted)
 
 let run () =
-  Printf.printf "*** CHALLENGE 13: ECB cut-and-paste ***\n";
+  Stdio.printf "*** CHALLENGE 13: ECB cut-and-paste ***\n";
   let p = profile_from_cookie "foo=bar&baz=qux&zap=zazzle" in
   List.iter
-    (fun (k,v) -> assert (String.equal (Hashtbl.find p k) v))
+    ~f:(fun (k,v) -> assert (String.equal (Hashtbl.find_exn p k) v))
     [("foo","bar");("baz","qux");("zap","zazzle")];
   let ciphertext = encrypted_profile_for "lucky@example.com" in
-  assert (String.starts_with (Hashtbl.find (decrypt_profile_for ciphertext) "role") "user");
+  assert (String.is_prefix (Hashtbl.find_exn (decrypt_profile_for ciphertext) "role") ~prefix:"user");
   let blocksize = 16 in
   (* get an admin\PAD\PAD\PAD block *)
   let prefix = String.make (blocksize - (String.length "email=")) 'a' in
   let padding_bytes = blocksize - String.length "admin" in
-  let admin_block = "admin" ^ String.make padding_bytes (Char.chr padding_bytes) in
+  let admin_block = "admin" ^ String.make padding_bytes (Stdlib.Char.chr padding_bytes) in
   let attacker_ciphertext = encrypted_profile_for (prefix ^ admin_block) in
   let paste = Bits.nth_block attacker_ciphertext 1 blocksize in
   (* email=&uid=10&role= has length 19 so we just need to make a fake email of size
      32 - 19, grab the first two bytes, then paste in the admin role *)
   let attacker_ciphertext = encrypted_profile_for "3@example.com" in
   let block1, block2 = mapt2 (fun i -> Bits.nth_block attacker_ciphertext i blocksize) (0, 1) in
-  let modified_ciphertext = Bytes.concat (Bytes.create 0) [block1; block2; paste] in
+  let modified_ciphertext = Stdlib.Bytes.concat (Bytes.create 0) [block1; block2; paste] in
   (* decrypt function should strip padding off at the end so this can be strict equality *)
-  assert (String.starts_with (Hashtbl.find (decrypt_profile_for modified_ciphertext) "role") "admin");
-  Printf.printf "🎉 All assertions complete! 🎉\n"
+  assert (String.is_prefix (Hashtbl.find_exn (decrypt_profile_for modified_ciphertext) "role") ~prefix:"admin");
+  Stdio.printf "🎉 All assertions complete! 🎉\n"

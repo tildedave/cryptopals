@@ -1,4 +1,4 @@
-open Batteries
+open Base
 open Bits
 open Crypto
 open Encoding
@@ -118,56 +118,56 @@ let fixed_nonce_ctr_cipher_stream key ciphertext =
   ctr_stream_cipher key 0 ciphertext
 
 let encrypted_lines =
-  List.map (fun bytes -> fixed_nonce_ctr_cipher_stream random_key bytes)
-    (List.map from_base64_string lines)
+  List.map ~f:(fun bytes -> fixed_nonce_ctr_cipher_stream random_key bytes)
+    (List.map ~f:from_base64_string lines)
 
 let analyze_places () =
-  let frequency_map = Hashtbl.create 10 in
+  let frequency_map = Hashtbl.create (module Int) ~size:10 in
   List.iter
-    (fun line ->
-      Bytes.iteri
+    ~f:(fun line ->
+      Stdlib.Bytes.iteri
         (fun n c ->
-          let n_table = Hashtbl.find_default frequency_map n (Hashtbl.create 0) in
-          let freq = Hashtbl.find_default n_table c 0 in
+          let n_table = Option.value_or_thunk ~default:(fun _ -> Hashtbl.create (module Char)) @@ Hashtbl.find frequency_map n in
+          let freq = Option.value ~default:0 (Hashtbl.find n_table c) in
           begin
-            Hashtbl.replace n_table c (freq + 1);
-            Hashtbl.replace frequency_map n n_table
+            Hashtbl.set n_table ~key:c ~data:(freq + 1);
+            Hashtbl.set frequency_map ~key:n ~data:n_table
           end)
       line)
     encrypted_lines;
-  List.iter (fun n ->
-    let table = Hashtbl.find frequency_map n in
-    Hashtbl.iter (fun k v ->
-      Printf.printf "at position n=%d ---> %d occurred %d\n" n (Char.code k) v)
-    (Hashtbl.filter (fun v -> v >= 10) table))
-    (List.sort compare (List.of_enum (Hashtbl.keys frequency_map)))
+  List.iter ~f:(fun n ->
+    let table = Hashtbl.find_exn frequency_map n in
+    Hashtbl.iteri ~f:(fun ~key:k ~data:v ->
+      Stdio.printf "at position n=%d ---> %d occurred %d\n" n (Stdlib.Char.code k) v)
+    (Hashtbl.filter ~f:(fun v -> v >= 10) table))
+    (List.sort ~compare (Hashtbl.keys frequency_map))
 
 let test_keystream_char c pos =
-  List.fold_left
-    (fun acc line ->
+  List.fold
+    ~f:(fun acc line ->
       if pos < Bytes.length line then
         (let d = Bytes.get line pos in
-        let plaintext_char = lxor_char (Char.chr c) d in
-        Set.add plaintext_char acc)
+        let plaintext_char = lxor_char (Stdlib.Char.chr c) d in
+        Set.add acc plaintext_char)
       else acc)
-    Set.empty
+    ~init:(Set.empty (module Char))
     encrypted_lines
 
 let test_decryption c pos lines =
   List.map
-    (fun line ->
-      Bytes.mapi (fun n s -> if n == pos then lxor_char c s else s) line)
+    ~f:(fun line ->
+      Stdlib.Bytes.mapi (fun n s -> if equal_int n pos then lxor_char c s else s) line)
   lines
 
 let print_char_set c set =
-  if Set.exists (fun d -> let code = Char.code d in code < 32 || code > 127) set then
+  if Set.exists ~f:(fun d -> let code = Stdlib.Char.code d in code < 32 || code > 127) set then
     ()
   else
-    Printf.printf "c=%d, set=>>> %s <<<\n" c (Set.fold (fun c acc -> String.of_char c ^
-      (Printf.sprintf " (%d) " (Char.code c)) ^ acc) set "")
+    Stdio.printf "c=%d, set=>>> %s <<<\n" c (Set.fold ~f:(fun acc c -> String.of_char c ^
+      (Printf.sprintf " (%d) " (Stdlib.Char.code c)) ^ acc) set ~init:"")
 
 let run () =
-  Printf.printf "*** CHALLENGE 19: Break fixed-nonce CTR mode using substitutions ***\n";
+  Stdio.printf "*** CHALLENGE 19: Break fixed-nonce CTR mode using substitutions ***\n";
   (* let's find the e characters *)
   (* e = key (unknown) ^ cipher *)
   (* if we have places with e > 3 that is probably a hit on the keystream? *)
@@ -191,7 +191,7 @@ let run () =
   (* List.iter
     (fun c -> print_char_set c (test_keystream_char (179 lxor c) 1))
     (Util.range 0 255); *)
-  let char_for_line_at_pos line_no pos = Bytes.get (List.nth encrypted_lines line_no) pos in
+  let char_for_line_at_pos line_no pos = Bytes.get (List.nth_exn encrypted_lines line_no) pos in
   (*
     position 1 = 179 lxor 101
     position 2 = 32 lxor 224
@@ -209,10 +209,10 @@ let run () =
   in
   (* obtained from guessing ciphertext with the above clues *)
   let keystream =
-    let elements = [0, Char.chr 26;
-       1, Char.chr (179 lxor 101);
-       2, Char.chr (32 lxor 112);
-       3, Char.chr (32 lxor 224);
+    let elements = [0, Stdlib.Char.chr 26;
+       1, Stdlib.Char.chr (179 lxor 101);
+       2, Stdlib.Char.chr (32 lxor 112);
+       3, Stdlib.Char.chr (32 lxor 224);
        4, lxor_char (char_for_line_at_pos 3 4) 't';
        5, lxor_char (char_for_line_at_pos 1 5) 'g';
        6, lxor_char (char_for_line_at_pos 3 6) 'e';
@@ -231,19 +231,19 @@ let run () =
         @ (chars_at_line 25 31 "d")
         @ (chars_at_line 4 32 "hea")
         @ (chars_at_line 37 35 "rn,") in
-    let keystream_table = Hashtbl.create 40 in
-    List.iter (fun (pos, c) -> Hashtbl.replace keystream_table pos c) elements;
-    let num_bytes = List.hd (List.sort (fun a b -> compare b a) (List.of_enum (Hashtbl.keys keystream_table))) in
+    let keystream_table = Hashtbl.create (module Int) ~size:40 in
+    List.iter ~f:(fun (pos, c) -> Hashtbl.set keystream_table ~key:pos ~data:c) elements;
+    let num_bytes = List.hd_exn (List.sort ~compare:(Int.descending) (Hashtbl.keys keystream_table)) in
     let keystream_bytes = Bytes.create (num_bytes + 1) in
-    Hashtbl.iter (Bytes.set keystream_bytes) keystream_table;
+    Hashtbl.iteri ~f:(fun ~key ~data -> Bytes.set keystream_bytes key data) keystream_table;
     keystream_bytes in
   let decrypted = List.mapi
-    (fun n line ->
-      let keystream_to_line = Bytes.sub keystream 0 (Bytes.length line) in
+    ~f:(fun n line ->
+      let keystream_to_line = Bytes.sub keystream ~pos:0 ~len:(Bytes.length line) in
     fixed_xor line keystream_to_line)
     encrypted_lines in
-    List.iteri (fun n line -> Printf.printf "n=%d line=%s\n" n (Bytes.to_string line)) (List.take 10 decrypted);
-  assert_strings_equal "Of a mocking tale or a gib" (Bytes.to_string (List.nth decrypted 9));
-  assert_strings_equal "A terrible beauty is born." (Bytes.to_string (List.nth decrypted 39));
-  Printf.printf "🎉 All assertions complete! 🎉\n";
+    List.iteri ~f:(fun n line -> Stdio.printf "n=%d line=%s\n" n (Bytes.to_string line)) (List.take decrypted 10);
+  assert_strings_equal "Of a mocking tale or a gib" (Bytes.to_string (List.nth_exn decrypted 9));
+  assert_strings_equal "A terrible beauty is born." (Bytes.to_string (List.nth_exn decrypted 39));
+  Stdio.printf "🎉 All assertions complete! 🎉\n";
   ()

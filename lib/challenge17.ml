@@ -1,4 +1,4 @@
-open Batteries
+open Base
 open Bits
 open Encoding
 open Padding
@@ -69,7 +69,7 @@ let random_key = Bytes.to_string (Bits.random_bytes 16)
 
 let encrypt_function () =
   let iv = Bits.random_bytes 16 in
-  chosen_ciphertext := from_base64_string (Random.choice (List.enum options));
+  chosen_ciphertext := from_base64_string (List.random_element_exn options);
   (Crypto.aes_cbc_encrypt
     (pad_to_blocksize pad_pkcs7 !chosen_ciphertext 16)
     random_key
@@ -83,7 +83,7 @@ let check_padding ciphertext iv =
 
 let next_byte_via_padding_oracle block target_block known blocksize =
   let len_known = Bytes.length known in
-  let padding_char = Char.chr (len_known + 1) in
+  let padding_char = Stdlib.Char.chr (len_known + 1) in
   let block_copy = Bytes.copy block in
   let target_idx = blocksize - len_known - 1 in
   let current_char = Bytes.get block target_idx in
@@ -99,45 +99,45 @@ let next_byte_via_padding_oracle block target_block known blocksize =
     ());
   try
     while !c < 256 do
-      let chr = Char.chr !c in
-      (if current_char <> chr then
+      let chr = Stdlib.Char.chr !c in
+      (if Char.(<>) current_char chr then
         (Bytes.set block_copy target_idx chr;
         if check_padding target_block block_copy then
-          raise Exit
+          raise Stdlib.Exit
         else
           ())
        else
         ());
       c := !c + 1
     done;
-    c := Char.code current_char;
-    raise Exit
-  with Exit ->
+    c := Char.to_int current_char;
+    raise Stdlib.Exit
+  with Stdlib.Exit ->
     lxor_char
-      (lxor_char (Char.chr !c) padding_char)
+      (lxor_char (Stdlib.Char.chr !c) padding_char)
       (Bytes.get block (blocksize - len_known - 1))
 
 let run () =
-  Printf.printf "*** CHALLENGE 17: The CBC padding oracle ***\n";
+  Stdio.printf "*** CHALLENGE 17: The CBC padding oracle ***\n";
   let ciphertext, iv = encrypt_function () in
   let blocksize = 16 in
   assert (check_padding ciphertext iv);
   let decode_block i =
-    let prev_block = if i == 0 then iv else nth_block ciphertext (i - 1) blocksize in
+    let prev_block = if equal_int i 0 then iv else nth_block ciphertext (i - 1) blocksize in
     let block = nth_block ciphertext i blocksize in
-    List.fold_left
-    (fun known n ->
+    List.fold
+    ~f:(fun known n ->
       let next_char = next_byte_via_padding_oracle prev_block block known blocksize in
-      Bytes.cat known (Bytes.make 1 next_char))
-    (Bytes.create 0)
+      Stdlib.Bytes.cat known (Bytes.make 1 next_char))
+    ~init:(Bytes.create 0)
     (Util.range 0 blocksize) in
   let decoded_ciphertext =
-    List.fold_left (fun acc n ->
-      Bytes.cat acc (reverse_bytes (decode_block n)))
-    (Bytes.create 0)
+    List.fold ~f:(fun acc n ->
+      Stdlib.Bytes.cat acc (reverse_bytes (decode_block n)))
+    ~init:(Bytes.create 0)
     (Util.range 0 (num_blocks ciphertext blocksize)) in
-  Printf.printf "decoded_ciphertext=%s\n" (Bytes.to_string (strip_pkcs7_padding decoded_ciphertext blocksize));
-  Printf.printf "chosen_ciphertext=%s\n" (Bytes.to_string !chosen_ciphertext);
+  Stdio.printf "decoded_ciphertext=%s\n" (Bytes.to_string (strip_pkcs7_padding decoded_ciphertext blocksize));
+  Stdio.printf "chosen_ciphertext=%s\n" (Bytes.to_string !chosen_ciphertext);
   assert_bytes_equal (strip_pkcs7_padding decoded_ciphertext blocksize) !chosen_ciphertext;
-  Printf.printf "🎉 All assertions complete! 🎉\n";
+  Stdio.printf "🎉 All assertions complete! 🎉\n";
   ()

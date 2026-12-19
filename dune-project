@@ -19,7 +19,7 @@
  (name cryptopals)
  (synopsis "A short synopsis")
  (description "A longer description")
- (depends ocaml batteries)
+ (depends ocaml)
  (tags
   ("add topics" "to describe" your project)))
 

@@ -1,7 +1,8 @@
-open Batteries
+open Base
 open Decrypto
 open Encoding
 open Padding
+open Util
 
 (*
 
@@ -20,12 +21,12 @@ Think "STIMULUS" and "RESPONSE".
 
 let _ = Random.self_init ()
 let random_key = Bytes.to_string (Bits.random_bytes 16)
-let magic_text = (BatEnum.fold (^) "" (File.lines_of "12.txt"))
+let magic_text = (String.concat ~sep:"" (file_to_lines "12.txt"))
 let fixed_prefix = Bits.random_bytes (Random.int 32 + 16)
 
 let encryption_oracle input =
-  let combined_input = (Bytes.cat input (from_base64_string magic_text)) in
-  let fuzzed_input = Bytes.cat fixed_prefix combined_input in
+  let combined_input = (Stdlib.Bytes.cat input (from_base64_string magic_text)) in
+  let fuzzed_input = Stdlib.Bytes.cat fixed_prefix combined_input in
   let padded_input = pad_to_blocksize pad_pkcs7 fuzzed_input 16 in
   Crypto.aes_ecb_encrypt padded_input random_key
 
@@ -37,32 +38,32 @@ let find_prefix_length encryption_func blocksize =
   let j = ref 0 in
   try
     while !i < blocksize do
-      let aligned_input = Bytes.cat (Bytes.make (!i) '0') input in
+      let aligned_input = Stdlib.Bytes.cat (Bytes.make (!i) '0') input in
       let ciphertext = encryption_func aligned_input in
       j := 0;
       while !j < (Bytes.length ciphertext - blocksize * 2) do
-        let first_block = (Bytes.sub ciphertext (blocksize + !j) blocksize) in
-        let second_block = (Bytes.sub ciphertext ((blocksize * 2) + !j) blocksize) in
+        let first_block = (Bytes.sub ciphertext ~pos:(blocksize + !j) ~len:blocksize) in
+        let second_block = (Bytes.sub ciphertext ~pos:((blocksize * 2) + !j) ~len:blocksize) in
         if Bytes.equal first_block second_block  then
-          raise Exit
+          raise Stdlib.Exit
         else
           j := !j + blocksize
       done;
       i := !i + 1
     done;
     assert false
-  with Exit -> blocksize - !i + !j
+  with Stdlib.Exit -> blocksize - !i + !j
 
 let run () =
-  Printf.printf "*** CHALLENGE 14: Byte-at-a-time ECB decryption (Harder) ***\n";
+  Stdio.printf "*** CHALLENGE 14: Byte-at-a-time ECB decryption (Harder) ***\n";
   let blocksize = Decrypto.guess_blocksize encryption_oracle in
   let prefix_length = find_prefix_length encryption_oracle blocksize in
   let secret_length = guess_secret_length encryption_oracle blocksize prefix_length in
-  let decrypted = List.fold_left (fun bytes n ->
+  let decrypted = List.fold ~f:(fun bytes n ->
     let b = guess_byte encryption_oracle bytes prefix_length blocksize in
-    Bytes.cat bytes (Bytes.make 1 (Char.chr b)))
-    (Bytes.create 0)
+    Stdlib.Bytes.cat bytes (Bytes.make 1 (Stdlib.Char.chr b)))
+    ~init:(Bytes.create 0)
     (Util.range 0 secret_length) in
   assert (String.equal (Bytes.to_string decrypted) (Bytes.to_string (from_base64_string magic_text)));
-  assert (String.exists (Bytes.to_string decrypted) "The girlies on standby waving just to say hi");
-  Printf.printf "🎉 All assertions complete! 🎉\n"
+  assert (String.is_substring (Bytes.to_string decrypted) ~substring:"The girlies on standby waving just to say hi");
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
