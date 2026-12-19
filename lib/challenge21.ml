@@ -60,23 +60,21 @@ let random_int32 state =
     let x =
       state.state_array.(k) land umask lor (state.state_array.(j) land lmask)
     in
-    let xA =
-      if equal_int32 zero (x land Int32.one) then x lsr 1 else (x lsr 1) lxor a
-    in
-    (x, xA)
+    let xA = x lsr 1 in
+    (x, if equal_int32 zero (x land Int32.one) then xA else xA lxor a)
   in
   let j = imod (k - (n - m)) n in
   let x =
     let open Int32.O in
-    state.state_array.(j) land xA
+    state.state_array.(j) lxor xA
   in
   state.state_array.(k) <- x;
   state.state_index <- imod (k + 1) n;
   let open Int32.O in
-  let y = x land (x lsr u) in
-  let y = y land ((y lsl s) land b) in
-  let y = y land ((y lsl t) land c) in
-  y land (y lsr l)
+  let y = x lxor (x lsr u) in
+  let y = y lxor ((y lsl s) land b) in
+  let y = y lxor ((y lsl t) land c) in
+  y lxor (y lsr l)
 
 let%test_unit "initial state" =
   [%test_result: int list]
@@ -109,9 +107,50 @@ let%test_unit "initial state" =
              (initialize_state Int32.zero).state_array))
        20)
 
+let rand_sequence state =
+  Sequence.unfold ~init:state ~f:(fun state -> Some (random_int32 state, state))
+
+let%test_unit "mersenne twister initial values" =
+  [%test_result: int list]
+    (initialize_state Int32.zero
+    |> rand_sequence
+    |> (fun s -> Sequence.take s 10)
+    |> Sequence.to_list
+    |> List.map ~f:int32_as_word_to_int)
+    ~expect:
+      [
+        2357136044;
+        2546248239;
+        3071714933;
+        3626093760;
+        2588848963;
+        3684848379;
+        2340255427;
+        3638918503;
+        1819583497;
+        2678185683;
+      ]
+
 let run () =
   Stdio.printf
     "*** CHALLENGE 21: Implement the MT19937 Mersenne Twister RNG ***\n";
-  let state = initialize_state Int32.zero in
-  Stdio.printf "%ld %ld %ld %ld\n" (random_int32 state) (random_int32 state)
-    (random_int32 state) (random_int32 state)
+  assert (
+    equal_list equal_int
+      (initialize_state Int32.zero
+      |> rand_sequence
+      |> (fun s -> Sequence.take s 10)
+      |> Sequence.to_list
+      |> List.map ~f:int32_as_word_to_int)
+      [
+        2357136044;
+        2546248239;
+        3071714933;
+        3626093760;
+        2588848963;
+        3684848379;
+        2340255427;
+        3638918503;
+        1819583497;
+        2678185683;
+      ]);
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
