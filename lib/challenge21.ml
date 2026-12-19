@@ -1,4 +1,5 @@
 open Base
+open Util
 
 (*
 
@@ -25,12 +26,17 @@ l = 18
 
 (* MT19937 coefficients *)
 let (w, n, m, r) = (32, 624, 397, 31)
-let a = 0x9908B0DF
-let (u, d) = (11, 0xFFFFFFFF)
-let (s, b) = (7, 0x9D2C5680)
-let (t, c) = (15, 0xEFC60000)
-let f = Int32.of_int_exn 1812433253
+let a = 0x9908B0DFl
+let (u, d) = (11, 0xFFFFFFFFl)
+let (s, b) = (7, 0x9D2C5680l)
+let (t, c) = (15, 0xEFC60000l)
+let f = 1812433253l
 let l = 18
+
+type mt_state = {
+    state_array : int32 array ;
+    mutable state_index : int
+}
 
 let initialize_state seed =
     let open Int32.O in
@@ -39,9 +45,30 @@ let initialize_state seed =
         Some (next_seed, (i + Int32.one, next_seed)))
     |> (fun s -> Sequence.take s n)
     |> Sequence.to_array
+    |> (fun s -> {state_array = s; state_index = 0})
 
-(* let run () =
-    Printf.printf "*** CHALLENGE 21: Implement the MT19937 Mersenne Twister RNG ***\n";
-    let a = new mersenne_state 1 in
-    1
-    Blaaaaah *)
+let umask = let open Int32.O in (0xffffffffl) lsl r
+let lmask = let open Int32.O in (0xffffffffl) lsr Int.(w - r)
+
+let random_int32 state =
+    let k = state.state_index in
+    let j = imod (k - (n - 1)) n in
+    let (x, xA) = let open Int32.O in
+        let x = (state.state_array.(k) land umask) lor (state.state_array.(j) land lmask) in
+        let xA = if equal_int32 zero (x land Int32.one) then x lsr 1 else (x lsr 1) lxor a in
+        (x, xA) in
+    let j = imod (k - (n - m)) n in
+    let x = let open Int32.O in state.state_array.(j) land xA in
+    state.state_array.(k) <- x;
+    state.state_index <- imod (k + 1) n;
+    let open Int32.O in
+    let y = x land (x lsr u) in
+    let y = y land ((y lsl s) land b) in
+    let y = y land ((y lsl t) land c) in
+    y land (y lsr l)
+
+let run () =
+    Stdio.printf "*** CHALLENGE 21: Implement the MT19937 Mersenne Twister RNG ***\n";
+    let state = initialize_state Int32.zero in
+    Stdio.printf "%ld %ld %ld %ld\n" (random_int32 state) (random_int32 state) (random_int32 state) (random_int32 state);
+
