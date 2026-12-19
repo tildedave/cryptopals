@@ -56,3 +56,6 @@ let bytes_to_hex_string bytes =
   !s
 
 let file_to_lines filename = (In_channel.with_open_text filename In_channel.input_lines)
+
+let int32_as_word_to_int x =
+    Int32.to_int_trunc x land 0xFFFFFFFF
