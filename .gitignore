@@ -3,3 +3,4 @@ main.native
 _build
 a.out
 _build
+.DS_Store

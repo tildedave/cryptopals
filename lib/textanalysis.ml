@@ -1,4 +1,4 @@
-open Batteries
+open Base
 
 type text_analysis = {
   vector: bytes;
@@ -12,28 +12,25 @@ type text_analysis = {
 };;
 
 let analyze_bytes bytes =
-  let h = Hashtbl.create (Bytes.length bytes) in
-  Bytes.iter (fun c ->
-    if not (Hashtbl.mem h c) then
-        Hashtbl.add h c 1
-    else
-        Hashtbl.replace h c ((Hashtbl.find h c) + 1)
+  let h = Hashtbl.create (module Char) ~size:(Bytes.length bytes) in
+  Stdlib.Bytes.iter (fun c ->
+      Hashtbl.update h c ~f:(function None -> 1 | Some n ->  n + 1)
   ) bytes;
-  let freq = List.sort (fun kv1 kv2 -> -1 * compare (snd kv1) (snd kv2)) (Util.hashtbl_items h) in
-  let sum_over_hash = fun acc c -> Hashtbl.find_default h c 0 + acc in
-  let num_alphabet = List.fold_left (fun acc k ->
-      Util.hashtbl_find_with_default h (Char.chr k) 0 + acc) 0 (Util.range 31 125) in
+  let freq = List.sort ~compare:(fun kv1 kv2 -> -1 * compare (snd kv1) (snd kv2)) (Util.hashtbl_items h) in
+  let sum_over_hash = fun acc c -> Option.value ~default:0 (Hashtbl.find h c) + acc in
+  let num_alphabet = List.fold ~f:(fun acc k ->
+      (Option.value ~default:0 (Hashtbl.find h (Stdlib.Char.chr k))) + acc) ~init:0 (Util.range 31 125) in
   { vector = bytes ;
     num_alphabet = num_alphabet;
     num_non_alphabet = Bytes.length bytes - num_alphabet ;
     num_vowels = (
-      List.fold_left sum_over_hash 0 ['a'; 'e'; 'i'; 'o'; 'u']
+      List.fold ~f:sum_over_hash ~init:0 ['a'; 'e'; 'i'; 'o'; 'u']
     );
     num_common = (
-      List.fold_left sum_over_hash 0 ['e';'t';'a';'o';'i';'n';'s';'r']
+      List.fold ~f:sum_over_hash ~init:0 ['e';'t';'a';'o';'i';'n';'s';'r']
     );
     num_spaces = Util.hashtbl_find_with_default h ' ' 0 ;
-    most_frequent_10 = List.map fst (Util.take freq 10);
+    most_frequent_10 = List.map ~f:fst (Util.take freq 10);
     freq_mapping = h
   }
 
@@ -44,5 +41,5 @@ let to_string ta =
     ta.num_vowels
     ta.num_spaces
     ta.num_alphabet
-    ((List.fold_left (fun acc c -> acc ^ " " ^ String.of_char c) "[ " ta.most_frequent_10) ^ "]")
+    ((List.fold ~f:(fun acc c -> acc ^ " " ^ String.of_char c) ~init:"[ " ta.most_frequent_10) ^ "]")
     (score ta)
