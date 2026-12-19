@@ -1,5 +1,5 @@
 open Encoding
-open Batteries
+open Base
 open Padding
 open Util
 
@@ -16,12 +16,12 @@ So: pad any block to a specific block length, by appending the number of bytes o
 *)
 
 let run () =
-  Printf.printf "*** CHALLENGE 9: Implement PKCS#7 padding ***\n";
+  Stdio.printf "*** CHALLENGE 9: Implement PKCS#7 padding ***\n";
   let s = pad_pkcs7 (Bytes.of_string "YELLOW SUBMARINE") 20 in
-  assert (Char.code(Bytes.get s 16) == 4);
-  assert (Char.code(Bytes.get s 17) == 4);
-  assert (Char.code(Bytes.get s 18) == 4);
-  assert (Char.code(Bytes.get s 19) == 4);
-  Printf.printf "%s %d\n" (Bytes.to_string s) (Bytes.length s);
-  Printf.printf "🎉 All assertions complete! 🎉\n"
+  assert (equal_int (Char.to_int (Bytes.get s 16)) 4);
+  assert (equal_int (Char.to_int (Bytes.get s 17)) 4);
+  assert (equal_int (Char.to_int (Bytes.get s 18)) 4);
+  assert (equal_int (Char.to_int (Bytes.get s 19)) 4);
+  Stdio.printf "%s %d\n" (Bytes.to_string s) (Bytes.length s);
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
 ;;

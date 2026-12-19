@@ -54,3 +54,5 @@ let bytes_to_hex_string bytes =
     s := (!s) ^ (Printf.sprintf "%x" (Char.to_int (Bytes.get bytes i)))
   done;
   !s
+
+let file_to_lines filename = (In_channel.with_open_text filename In_channel.input_lines)

@@ -1,4 +1,3 @@
-open Batteries
 open Bits
 open Encoding
 open Cryptokit

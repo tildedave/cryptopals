@@ -1,7 +1,8 @@
-open Batteries
+open Base
 open Bits
 open Encoding
 open Cryptokit
+open Util
 
 (*
 
@@ -18,17 +19,17 @@ Remember that the problem with ECB is that it is stateless and deterministic; th
 *)
 
 let run () =
-  Printf.printf "*** CHALLENGE 8: Detect AES in ECB mode ***\n";
-  let lines = BatEnum.map from_hex_string (File.lines_of "8.txt") in
+  Stdio.printf "*** CHALLENGE 8: Detect AES in ECB mode ***\n";
+  let lines = List.map ~f:from_hex_string (file_to_lines "8.txt") in
   let winners = List.sort
-    (fun k1 k2 -> -1 * compare (snd k1) (snd k2))
-    (List.of_enum (BatEnum.mapi (fun n b ->
-      let reps = List.fold_left (+) 0 (List.map (num_repetitions b) (Util.range 3 30)) in
+    ~compare:(fun k1 k2 -> -1 * compare (snd k1) (snd k2))
+    (List.mapi ~f:(fun n b ->
+      let reps = List.fold ~f:(+) ~init:0 (List.map ~f:(num_repetitions b) (Util.range 3 30)) in
         (n, reps)
-      ) lines)) in
-    let (winner, score) = List.hd winners in
-    let (_, runner_up_score) = List.nth winners 1 in
-    Printf.printf "%d is the winner with score %d! (runner_up_score: %d)\n" winner score runner_up_score;
-    assert (winner == 132);
-    Printf.printf "🎉 All assertions complete! 🎉\n"
+      ) lines) in
+    let (winner, score) = List.hd_exn winners in
+    let (_, runner_up_score) = List.nth_exn winners 1 in
+    Stdio.printf "%d is the winner with score %d! (runner_up_score: %d)\n" winner score runner_up_score;
+    assert (equal_int winner 132);
+    Stdio.printf "🎉 All assertions complete! 🎉\n"
 ;;
