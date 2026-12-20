@@ -2,6 +2,7 @@
  (name cryptopals)
  (libraries
     base
+    core
     cryptokit
     stdio)
  (inline_tests)
