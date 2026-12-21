@@ -16,7 +16,8 @@ let%test_unit "is_bit_set (3)" =
 
 let unlsr y (l : int) =
   (* l = 0 -> y = 0, can't recover x *)
-  let result = ref Int32.zero in
+  Int32.( lxor ) y (Int32.( lsr ) y l)
+(* let result = ref Int32.zero in
   for i = 31 downto 0 do
     let is_set =
       if i > 31 - l then is_bit_set y i
@@ -26,7 +27,7 @@ let unlsr y (l : int) =
       let open Int32.O in
       result := !result lor (Int32.one lsl i)
   done;
-  !result
+  !result *)
 
 let%test_unit "unlsl" =
   [%test_result: int32]
