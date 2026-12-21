@@ -15,28 +15,26 @@ let%test_unit "is_bit_set (3)" =
   [%test_result: bool] (is_bit_set 0x0423FFEFl 31) ~expect:false
 
 let unlsr y (l : int) =
-  (* l = 0 -> y = 0, can't recover x *)
-  Int32.( lxor ) y (Int32.( lsr ) y l)
-(* let result = ref Int32.zero in
-  for i = 31 downto 0 do
-    let is_set =
-      if i > 31 - l then is_bit_set y i
-      else Stdlib.Bool.logxor (is_bit_set y i) (is_bit_set y (i + l))
-    in
-    if is_set then
-      let open Int32.O in
-      result := !result lor (Int32.one lsl i)
-  done;
-  !result *)
+  let open Int32.O in
+  y lxor (y lsr l)
 
 let%test_unit "unlsl" =
   [%test_result: int32]
-    (unlsr (Int32.( lxor ) 0x0423FFEFl (Int32.( lsr ) 0x0423FFEFl 16)) 16)
+    (let open Int32.O in
+     unlsr (0x0423FFEFl lxor (0x0423FFEFl lsr 16)) 16)
     ~expect:0x0423FFEFl
-(*
-expected: 0x0423FFEFl
-got: 0x0423FBCCl
-*)
+
+let unlsl_magic y (l : int) m =
+  let open Int32.O in
+  y lxor ((y lsl l) land m)
+
+let%test_unit "unlsl_magic" =
+  [%test_result: int32]
+    (let open Int32.O in
+     unlsl_magic
+       (0x0423FFEFl lxor ((0x0423FFEFl lsl 16) land 0x9d2c5680l))
+       16 0x9d2c5680l)
+    ~expect:0x0423FFEFl
 
 let run () =
   Stdio.printf "*** CHALLENGE 23: Clone an MT19937 RNG from its output ***\n"
