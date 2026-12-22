@@ -115,6 +115,7 @@ let run () =
        ([%sexp_of: (int32 * int32) list]
           (Sequence.to_list (Sequence.take rest_numbers 5)));
   Stdio.printf "🎉 All assertions complete! 🎉\n"
+
 (* tempering: *)
 (* undoing a lsr is:
       z = y ^ (y >> l) --> (32 - l) top bits of z are the top bits of y
