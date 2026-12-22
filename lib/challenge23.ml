@@ -1,4 +1,5 @@
 open Base
+open Mt19937
 
 let is_bit_set (x : int32) l =
   let mask = Int32.( lsl ) Int32.one l in
@@ -94,9 +95,26 @@ let%test_unit "untemper" =
 
 let run () =
   Stdio.printf "*** CHALLENGE 23: Clone an MT19937 RNG from its output ***\n";
-  let state = Mt19937.initialize_state Int32.zero in
-  let r = Mt19937.random_int32 state in
-  Stdio.printf "untemper: r=%ld -> %ld" r (untemper r)
+  let state = Mt19937.initialize_state (Random.int32 Int32.max_value) in
+  let randoms = Sequence.take (rand_sequence state) 624 in
+  let dupe_state : mt_state =
+    {
+      state_array = Array.map ~f:untemper @@ Sequence.to_array randoms;
+      state_index = 0;
+    }
+  in
+  let rest_numbers =
+    Sequence.zip (rand_sequence state) (rand_sequence dupe_state)
+  in
+  assert (
+    Sequence.for_all
+      ~f:(fun (x, y) -> equal_int32 x y)
+      (Sequence.take rest_numbers 10));
+  Stdio.printf "duped random number state: %s\n"
+  @@ Sexp.to_string
+       ([%sexp_of: (int32 * int32) list]
+          (Sequence.to_list (Sequence.take rest_numbers 5)));
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
 (* tempering: *)
 (* undoing a lsr is:
       z = y ^ (y >> l) --> (32 - l) top bits of z are the top bits of y
