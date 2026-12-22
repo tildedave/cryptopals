@@ -14,30 +14,89 @@ let%test_unit "is_bit_set (2)" =
 let%test_unit "is_bit_set (3)" =
   [%test_result: bool] (is_bit_set 0x0423FFEFl 31) ~expect:false
 
-let unlsr y (l : int) =
-  let open Int32.O in
-  y lxor (y lsr l)
+let unlsr y ~l =
+  (* l = 0 -> y = 0, can't recover x *)
+  let result = ref Int32.zero in
+  for i = 31 downto 0 do
+    let is_set =
+      if i > 31 - l then is_bit_set y i
+      else Stdlib.Bool.logxor (is_bit_set y i) (is_bit_set !result (i + l))
+    in
+    if is_set then
+      let open Int32.O in
+      result := !result lor (Int32.one lsl i)
+  done;
+  !result
 
 let%test_unit "unlsl" =
   [%test_result: int32]
     (let open Int32.O in
-     unlsr (0x0423FFEFl lxor (0x0423FFEFl lsr 16)) 16)
+     unlsr (0x0423FFEFl lxor (0x0423FFEFl lsr 16)) ~l:16)
     ~expect:0x0423FFEFl
 
-let unlsl_magic y (l : int) m =
-  let open Int32.O in
-  y lxor ((y lsl l) land m)
+let unlsl_magic y ~l ~m =
+  let result = ref Int32.zero in
+  for i = 0 to 31 do
+    let is_set =
+      if i < l then is_bit_set y i
+      else
+        Stdlib.Bool.logxor (is_bit_set y i)
+          (Stdlib.Bool.logand (is_bit_set !result (i - l)) (is_bit_set m i))
+    in
+    if is_set then
+      let open Int32.O in
+      result := !result lor (Int32.one lsl i)
+  done;
+  !result
 
 let%test_unit "unlsl_magic" =
   [%test_result: int32]
     (let open Int32.O in
      unlsl_magic
        (0x0423FFEFl lxor ((0x0423FFEFl lsl 16) land 0x9d2c5680l))
-       16 0x9d2c5680l)
+       ~l:16 ~m:0x9d2c5680l)
     ~expect:0x0423FFEFl
 
+let%test_unit "unlsl_magic (2)" =
+  [%test_result: int32]
+    (let open Int32.O in
+     unlsl_magic
+       (0x0423FFEFl lxor ((0x0423FFEFl lsl 7) land 0x9d2c5680l))
+       ~l:7 ~m:0x9d2c5680l)
+    ~expect:0x0423FFEFl
+
+let%test_unit "unlsl_magic (3)" =
+  [%test_result: int32]
+    (let open Int32.O in
+     unlsl_magic
+       (-1850525389l lxor ((-1850525389l lsl 7) land 0x9d2c5680l))
+       ~l:7 ~m:0x9d2c5680l)
+    ~expect:(-1850525389l)
+
+let%test_unit "unlsl_magic (4)" =
+  [%test_result: int32]
+    (let open Int32.O in
+     unlsl_magic
+       (-1850525389l lxor ((-1850525389l lsl 16) land 0x9d2c5680l))
+       ~l:16 ~m:0x9d2c5680l)
+    ~expect:(-1850525389l)
+
+let untemper z =
+  z |> unlsr ~l:Mt19937.l
+  |> unlsl_magic ~l:Mt19937.t ~m:Mt19937.c
+  |> unlsl_magic ~l:Mt19937.s ~m:Mt19937.b
+  |> unlsr ~l:Mt19937.u
+
+let%test_unit "untemper" =
+  [%test_result: int32]
+    (untemper (Mt19937.temper (-1851716334l)))
+    ~expect:(-1851716334l)
+
 let run () =
-  Stdio.printf "*** CHALLENGE 23: Clone an MT19937 RNG from its output ***\n"
+  Stdio.printf "*** CHALLENGE 23: Clone an MT19937 RNG from its output ***\n";
+  let state = Mt19937.initialize_state Int32.zero in
+  let r = Mt19937.random_int32 state in
+  Stdio.printf "untemper: r=%ld -> %ld" r (untemper r)
 (* tempering: *)
 (* undoing a lsr is:
       z = y ^ (y >> l) --> (32 - l) top bits of z are the top bits of y

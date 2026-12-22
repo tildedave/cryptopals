@@ -23,4 +23,5 @@ let () =
   Challenge20.run ();
   Challenge21.run ();
   Challenge22.run ();
+  Challenge23.run ();
   ()

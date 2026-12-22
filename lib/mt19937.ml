@@ -29,6 +29,13 @@ let lmask =
   let open Int32.O in
   0xffffffffl lsr Int.(w - r)
 
+let temper x =
+  let open Int32.O in
+  let y = x lxor (x lsr u) in
+  let y = y lxor ((y lsl s) land b) in
+  let y = y lxor ((y lsl t) land c) in
+  y lxor (y lsr l)
+
 let random_int32 state =
   let k = state.state_index in
   let j = imod (k - (n - 1)) n in
@@ -48,10 +55,7 @@ let random_int32 state =
   state.state_array.(k) <- x;
   state.state_index <- imod (k + 1) n;
   let open Int32.O in
-  let y = x lxor (x lsr u) in
-  let y = y lxor ((y lsl s) land b) in
-  let y = y lxor ((y lsl t) land c) in
-  y lxor (y lsr l)
+  temper x
 
 let%test_unit "initial state" =
   [%test_result: int list]
