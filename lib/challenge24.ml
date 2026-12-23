@@ -32,6 +32,8 @@ let%test_unit "decrypt/encrypt" =
 
 (* seems like the intention is brute force given 16 bit seed *)
 
+(* let recover_seed ciphertext ending = *)
+
 let run () =
   Stdio.printf
     "*** CHALLENGE 24: Create the MT19937 stream cipher and break it ***\n"

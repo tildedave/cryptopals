@@ -1,28 +1,43 @@
 open Cryptopals
+open Base
+
+let challenge_map =
+  Map.of_alist_exn
+    (module Int)
+    [
+      (1, Challenge1.run);
+      (2, Challenge2.run);
+      (3, Challenge3.run);
+      (4, Challenge4.run);
+      (5, Challenge5.run);
+      (6, Challenge6.run);
+      (7, Challenge7.run);
+      (8, Challenge8.run);
+      (9, Challenge9.run);
+      (10, Challenge10.run);
+      (11, Challenge11.run);
+      (12, Challenge12.run);
+      (13, Challenge13.run);
+      (* (14, Challenge14.run); *)
+      (15, Challenge15.run);
+      (16, Challenge16.run);
+      (17, Challenge17.run);
+      (18, Challenge18.run);
+      (* (19, Challenge19.run); *)
+      (20, Challenge20.run);
+      (21, Challenge21.run);
+      (22, Challenge22.run);
+      (23, Challenge23.run);
+      (24, Challenge24.run);
+    ]
 
 let () =
   Random.self_init ();
-  Challenge1.run ();
-  Challenge2.run ();
-  Challenge3.run ();
-  Challenge4.run ();
-  Challenge5.run ();
-  Challenge6.run ();
-  Challenge7.run ();
-  Challenge8.run ();
-  Challenge9.run ();
-  Challenge10.run ();
-  Challenge11.run ();
-  Challenge12.run ();
-  Challenge13.run ();
-  Challenge15.run ();
-  Challenge16.run ();
-  Challenge17.run ();
-  Challenge18.run ();
-  (* Challenge19.run(); *)
-  Challenge20.run ();
-  Challenge21.run ();
-  Challenge22.run ();
-  Challenge23.run ();
-  Challenge24.run ();
-  ()
+  let argv = Sys.get_argv () in
+  match if Array.length argv > 1 then argv.(1) else "all" with
+  | "all" -> List.iter (Map.data challenge_map) ~f:(fun f -> f ())
+  | num -> (
+      let open Option.Monad_infix in
+      match Int.of_string_opt num >>= Map.find challenge_map with
+      | None -> failwith "invalid challenge"
+      | Some f -> f ())
