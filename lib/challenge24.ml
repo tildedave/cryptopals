@@ -32,8 +32,27 @@ let%test_unit "decrypt/encrypt" =
 
 (* seems like the intention is brute force given 16 bit seed *)
 
-(* let recover_seed ciphertext ending = *)
+let recover_seed ciphertext suffix =
+  Sequence.find
+    ~f:(fun seed ->
+      String.is_suffix ~suffix
+        (decrypt ciphertext (keystream (Int32.of_int_exn seed))))
+    (Sequence.range 0 65535)
+
+let create_ciphertext seed suffix =
+  let text =
+    String.of_char_list (List.init (Random.int 20) ~f:(fun _ -> Random.char ()))
+    ^ suffix
+  in
+  encrypt text (keystream seed)
 
 let run () =
   Stdio.printf
-    "*** CHALLENGE 24: Create the MT19937 stream cipher and break it ***\n"
+    "*** CHALLENGE 24: Create the MT19937 stream cipher and break it ***\n";
+  let seed = Random.int 65536 in
+  let ciphertext = create_ciphertext (Int32.of_int_exn seed) "AAAAAAAAAA" in
+  let seed_ = recover_seed ciphertext "AAAAAAAAAA" in
+  assert (Option.is_some seed_);
+  assert (equal_int seed (Option.value_exn seed_));
+  Stdio.printf "seed=%d seed_=%d" seed (Option.value_exn seed_);
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
