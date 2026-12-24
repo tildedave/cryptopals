@@ -60,6 +60,7 @@ let a_actor actor_name text ~g ~p =
           equal_string (Bytes.to_string decrypted) (Bytes.to_string padded_text)
         then Success
         else Failure
+    | Success | Failure -> message
     | _ ->
         Printf.failwithf "[%s] received invalid message: %s" actor_name
           (show_message message) ()
@@ -131,22 +132,16 @@ Met Stetson and gave him an earful.|}
   let eve_actor = mitm_actor "E" text in
   let normal_sequence =
     Sequence.unfold ~init:Begin ~f:(fun msg ->
-        (* Stdio.printf "message to A -> %s\n" (show_message msg); *)
-        match msg with
-        | Final -> None
-        | Success | Failure -> Some (msg, Final)
-        | msg -> Some (msg, b_actor (a_actor msg)))
+        Some (msg, b_actor (a_actor msg)))
   in
-  assert (
-    equal_message Success (List.hd_exn (Sequence.to_list_rev normal_sequence)));
+  let terminal_state =
+    Sequence.find_exn ~f:(List.mem [ Success; Failure ] ~equal:equal_message)
+  in
+  assert (equal_message Success (terminal_state normal_sequence));
   let mitm_sequence =
     Sequence.unfold ~init:Begin ~f:(fun msg ->
         (* Stdio.printf "message to A -> %s\n" (show_message msg); *)
-        match msg with
-        | Final -> None
-        | Success | Failure -> Some (msg, Final)
-        | msg -> Some (msg, eve_actor (b_actor (eve_actor (a_actor msg)))))
+        Some (msg, eve_actor (b_actor (eve_actor (a_actor msg)))))
   in
-  assert (
-    equal_message Success (List.hd_exn (Sequence.to_list_rev mitm_sequence)));
+  assert (equal_message Success (terminal_state mitm_sequence));
   Stdio.printf "🎉 All assertions complete! 🎉\n"
