@@ -74,6 +74,30 @@ let protocol_actor actor_name text =
         else Failure
     | _ -> message
 
+let mitm_actor actor_name confirm_text =
+  let zero_key =
+    String.sub
+      (hash_bigint Bigint.zero Cryptokit.Hash.sha1 [@alert "-crypto"])
+      ~pos:0 ~len:16
+  in
+  fun message ->
+    match message with
+    | SendParams { p; g; pub = _ } -> SendParams { p; g; pub = p }
+    | PublicKey partner_pk -> PublicKey p
+    | EncryptedMessage { ciphertext; iv } ->
+        let decrypted = Crypto.aes_cbc_decrypt ciphertext zero_key iv in
+        assert (
+          String.is_substring ~substring:confirm_text
+            (Bytes.to_string decrypted));
+        EncryptedMessage { ciphertext; iv }
+    | _ -> message
+
+(* shared secret would be 0 *)
+let%test_unit "shared secret is 0" =
+  [%test_result: Bigint.t] ~expect:Bigint.zero
+    (let kp = create_keypair (g, p) in
+     Numtheory.groupexp_bigint kp.grp p kp.priv)
+
 let run () =
   Stdio.printf
     "*** CHALLENGE 34: Implement a MITM key-fixing attack on Diffie-Hellman \
@@ -88,14 +112,25 @@ Met Stetson and gave him an earful.|}
   let a_actor, b_actor =
     (protocol_actor "A" text, protocol_actor "B" "nothing")
   in
-  let msg_sequence =
+  let eve_actor = mitm_actor "E" text in
+  let normal_sequence =
     Sequence.unfold ~init:Begin ~f:(fun msg ->
-        Stdio.printf "message to A -> %s\n" (show_message msg);
+        (* Stdio.printf "message to A -> %s\n" (show_message msg); *)
         match msg with
         | Final -> None
         | Success | Failure -> Some (msg, Final)
         | msg -> Some (msg, b_actor (a_actor msg)))
   in
   assert (
-    equal_message Success (List.hd_exn (Sequence.to_list_rev msg_sequence)));
+    equal_message Success (List.hd_exn (Sequence.to_list_rev normal_sequence)));
+  let mitm_sequence =
+    Sequence.unfold ~init:Begin ~f:(fun msg ->
+        (* Stdio.printf "message to A -> %s\n" (show_message msg); *)
+        match msg with
+        | Final -> None
+        | Success | Failure -> Some (msg, Final)
+        | msg -> Some (msg, eve_actor (b_actor (eve_actor (a_actor msg)))))
+  in
+  assert (
+    equal_message Success (List.hd_exn (Sequence.to_list_rev mitm_sequence)));
   Stdio.printf "🎉 All assertions complete! 🎉\n"
