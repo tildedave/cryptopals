@@ -63,7 +63,8 @@ let run () =
     assert (
       String.is_prefix
         (Bytes.to_string decrypted)
-        ~prefix:(Bytes.to_string (from_base64_string magic_text)))
+        ~prefix:(Bytes.to_string (from_base64_string magic_text)));
+    Stdio.printf "decrypted: %s\n" (Bytes.to_string decrypted)
   end
   else assert false;
   ();

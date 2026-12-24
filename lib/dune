@@ -4,6 +4,7 @@
     base
     core
     cryptokit
+    bignum
     stdio)
  (inline_tests)
  (preprocess
