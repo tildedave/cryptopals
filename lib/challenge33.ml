@@ -85,11 +85,38 @@ module type Prime = sig
   val p : Bigint.t
 end
 
-(* module Make (P : Prime) : Group = struct
-    type t = Bigint.t
-    let one = Bigint.one
-    let mult a b = let open Bigint.O in (a * b) % P.p
-end *)
+module Make (P : Prime) : Group with type t = Bigint.t = struct
+  type t = Bigint.t
+
+  let one = Bigint.one
+
+  let mult a b =
+    let open Bigint.O in
+    a * b % P.p
+
+  let inv a =
+    (* find ax + by = 1 using euclid extended *)
+    let x, y, g = euclid_extended (module BigIntDomain) a P.p in
+    if not (Bigint.equal g Bigint.one) then
+      Printf.failwithf "%s did not have an inverse mod %s"
+        (Sexp.to_string ([%sexp_of: Bigint.t] a))
+        (Sexp.to_string ([%sexp_of: Bigint.t] P.p))
+        ()
+    else
+      (* ax + bp = 1 --> ax = 1 mod p -> x is the inverse *)
+      x
+end
+
+module PrimesMod7 = Make (struct
+  let p = Bigint.of_int 7
+end)
+
+let%test_unit "prime group" =
+  [%test_result: Bigint.t] ~expect:(Bigint.of_int 3)
+    (let module M = Make (struct
+       let p = Bigint.of_int 7
+     end) in
+     M.inv (Bigint.of_int 5))
 
 let modexp (module M : Group) a b p = 1
 
