@@ -4,7 +4,7 @@ open Base
 type keypair = { pub : Bigint.t; priv : Bigint.t }
 
 module type Domain = sig
-  type t
+  type t [@@deriving sexp_of]
 
   val one : t
   val zero : t
@@ -43,6 +43,7 @@ module IntDomain : Domain with type t = int = struct
   let ( - ) = Int.( - )
   let divmod a b = (a / b, a % b)
   let is_equal = equal_int
+  let sexp_of_t = sexp_of_int
 end
 
 module BigIntDomain : Domain with type t = Bigint.t = struct
@@ -59,6 +60,7 @@ module BigIntDomain : Domain with type t = Bigint.t = struct
     (a / b, a % b)
 
   let is_equal = Bigint.equal
+  let sexp_of_t = Bigint.sexp_of_t
 end
 
 let%test_unit "euclid extended with bigints" =
@@ -82,40 +84,48 @@ module type Group = sig
 end
 
 module type Prime = sig
-  val p : Bigint.t
+  type t
+
+  val p : t
 end
 
-module Make (P : Prime) : Group with type t = Bigint.t = struct
-  type t = Bigint.t
+(* I could make this even more generic and take a Domain as an arg, would
+   require either ditching the sexp_of or making it more generic *)
+module Make (D : Domain) (P : Prime with type t = D.t) :
+  Group with type t = D.t = struct
+  type t = D.t
 
-  let one = Bigint.one
+  let one = D.one
 
   let mult a b =
-    let open Bigint.O in
-    a * b % P.p
+    let _, r = D.divmod (D.( * ) a b) P.p in
+    r
 
   let inv a =
     (* find ax + by = 1 using euclid extended *)
-    let x, y, g = euclid_extended (module BigIntDomain) a P.p in
-    if not (Bigint.equal g Bigint.one) then
+    let x, y, g = euclid_extended (module D) a P.p in
+    if not (D.is_equal g D.one) then
       Printf.failwithf "%s did not have an inverse mod %s"
-        (Sexp.to_string ([%sexp_of: Bigint.t] a))
-        (Sexp.to_string ([%sexp_of: Bigint.t] P.p))
+        (Sexp.to_string (D.sexp_of_t a))
+        (Sexp.to_string (D.sexp_of_t P.p))
         ()
     else
       (* ax + bp = 1 --> ax = 1 mod p -> x is the inverse *)
       x
 end
 
-module PrimesMod7 = Make (struct
-  let p = Bigint.of_int 7
-end)
-
+(* prime given to us by the gods of random_prime ((2 ** 128) - 1) in Sagemath *)
 let%test_unit "prime group" =
-  [%test_result: Bigint.t] ~expect:(Bigint.of_int 3)
-    (let module M = Make (struct
-       let p = Bigint.of_int 7
-     end) in
+  [%test_result: Bigint.t]
+    ~expect:(Bigint.of_string "49882191771321563769117248134500982314")
+    (let module M =
+       Make
+         (BigIntDomain)
+         (struct
+           type t = Bigint.t
+
+           let p = Bigint.of_string "249410958856607818845586240672504911569"
+         end) in
      M.inv (Bigint.of_int 5))
 
 let modexp (module M : Group) a b p = 1
