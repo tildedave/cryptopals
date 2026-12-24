@@ -9,33 +9,93 @@ let g, p =
       "0xffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca237327fffffffffffffff"
   )
 
+type message =
+  | Begin
+  | SendParams of { p : Bigint.t; g : Bigint.t; pub : Bigint.t }
+  | PublicKey of Bigint.t
+  | EncryptedMessage of { ciphertext : bytes; iv : bytes }
+  | VerifyEncryptedMessage of { ciphertext : bytes; iv : bytes }
+  | Success
+  | Failure
+  | Final
+[@@deriving equal, show]
+
+type actor_state = {
+  kp : keypair;
+  mutable pk : Bigint.t option;
+  mutable secret : string option;
+}
+
+let protocol_actor actor_name text =
+  let state = { kp = create_keypair (g, p); pk = None; secret = None } in
+  let padded_text = pad_to_blocksize pad_pkcs7 (Bytes.of_string text) 16 in
+  let create_secret partner_pk =
+    state.pk <- Some partner_pk;
+    state.secret <-
+      Some
+        (hash_bigint
+           (shared_secret state.kp partner_pk)
+           Cryptokit.Hash.sha1 [@alert "-crypto"])
+  in
+  let secret_key () =
+    String.sub (Option.value_exn state.secret) ~pos:0 ~len:16
+  in
+  fun message ->
+    match message with
+    | Begin -> SendParams { p; g; pub = state.kp.pub }
+    | SendParams { p; g; pub } -> begin
+        create_secret pub;
+        PublicKey state.kp.pub
+      end
+    | PublicKey partner_pk -> begin
+        create_secret partner_pk;
+        let iv = Bits.random_bytes 16 in
+        EncryptedMessage
+          {
+            ciphertext = Crypto.aes_cbc_encrypt padded_text (secret_key ()) iv;
+            iv;
+          }
+      end
+    | EncryptedMessage { ciphertext; iv } ->
+        let decrypted = Crypto.aes_cbc_decrypt ciphertext (secret_key ()) iv in
+        let return_iv = Bits.random_bytes 16 in
+        VerifyEncryptedMessage
+          {
+            (* don't need to re-pad ? *)
+            ciphertext =
+              Crypto.aes_cbc_encrypt decrypted (secret_key ()) return_iv;
+            iv = return_iv;
+          }
+    | VerifyEncryptedMessage { ciphertext; iv } ->
+        let decrypted = Crypto.aes_cbc_decrypt ciphertext (secret_key ()) iv in
+        if
+          equal_string (Bytes.to_string decrypted) (Bytes.to_string padded_text)
+        then Success
+        else Failure
+    | _ -> message
+
 let run () =
   Stdio.printf
     "*** CHALLENGE 34: Implement a MITM key-fixing attack on Diffie-Hellman \
      with parameter injection ***\n";
   let text =
-    "No water. Dry rocks and dry throats, Then thunder, a shower of quotes"
+    {|In April one seldom feels cheerful;
+Dry stones, sun and dust make me fearful;
+Clairvoyants distress me,
+Commuters depress me—
+Met Stetson and gave him an earful.|}
   in
-  let padded_text = pad_to_blocksize pad_pkcs7 (Bytes.of_string text) 16 in
-  let a_keypair, b_keypair = (create_keypair (g, p), create_keypair (g, p)) in
-  let a_secret, a_iv =
-    ( (hash_bigint
-         (shared_secret a_keypair b_keypair.pub)
-         Cryptokit.Hash.sha1 [@alert "-crypto"]),
-      Bits.random_bytes 16 )
+  let a_actor, b_actor =
+    (protocol_actor "A" text, protocol_actor "B" "nothing")
   in
-  let b_secret, b_iv =
-    ( (hash_bigint
-         (shared_secret b_keypair a_keypair.pub)
-         Cryptokit.Hash.sha1 [@alert "-crypto"]),
-      Bits.random_bytes 16 )
-  in
-  let a_encrypted =
-    Crypto.aes_cbc_encrypt padded_text (String.sub a_secret ~pos:0 ~len:16) a_iv
-  in
-  let b_decrypted =
-    Crypto.aes_cbc_decrypt a_encrypted (String.sub b_secret ~pos:0 ~len:16) a_iv
+  let msg_sequence =
+    Sequence.unfold ~init:Begin ~f:(fun msg ->
+        Stdio.printf "message to A -> %s\n" (show_message msg);
+        match msg with
+        | Final -> None
+        | Success | Failure -> Some (msg, Final)
+        | msg -> Some (msg, b_actor (a_actor msg)))
   in
   assert (
-    equal_string (Bytes.to_string b_decrypted) (Bytes.to_string padded_text));
+    equal_message Success (List.hd_exn (Sequence.to_list_rev msg_sequence)));
   Stdio.printf "🎉 All assertions complete! 🎉\n"
