@@ -93,7 +93,7 @@ let b_actor actor_name =
         Printf.failwithf "[%s] received invalid message: %s" actor_name
           (show_message message) ()
 
-let mitm_actor actor_name confirm_text =
+let mitm_actor_zero_key actor_name confirm_text =
   let zero_key =
     String.sub
       (hash_bigint Bigint.zero Cryptokit.Hash.sha1 [@alert "-crypto"])
@@ -117,6 +117,14 @@ let%test_unit "shared secret is 0" =
     (let kp = create_keypair ~g ~p in
      Numtheory.groupexp_bigint kp.grp p kp.priv)
 
+let mitm_sequence ~a ~b ~e =
+  Sequence.unfold ~init:Begin ~f:(fun msg ->
+      (* Stdio.printf "message to A -> %s\n" (show_message msg); *)
+      Some (msg, e (b (e (a msg)))))
+
+let terminal_state =
+  Sequence.find_exn ~f:(List.mem [ Success; Failure ] ~equal:equal_message)
+
 let run () =
   Stdio.printf
     "*** CHALLENGE 34: Implement a MITM key-fixing attack on Diffie-Hellman \
@@ -129,19 +137,13 @@ Commuters depress me—
 Met Stetson and gave him an earful.|}
   in
   let a_actor, b_actor = (a_actor "A" text ~g ~p, b_actor "B") in
-  let eve_actor = mitm_actor "E" text in
+  let eve_actor = mitm_actor_zero_key "E" text in
   let normal_sequence =
     Sequence.unfold ~init:Begin ~f:(fun msg ->
         Some (msg, b_actor (a_actor msg)))
   in
-  let terminal_state =
-    Sequence.find_exn ~f:(List.mem [ Success; Failure ] ~equal:equal_message)
-  in
   assert (equal_message Success (terminal_state normal_sequence));
-  let mitm_sequence =
-    Sequence.unfold ~init:Begin ~f:(fun msg ->
-        (* Stdio.printf "message to A -> %s\n" (show_message msg); *)
-        Some (msg, eve_actor (b_actor (eve_actor (a_actor msg)))))
-  in
-  assert (equal_message Success (terminal_state mitm_sequence));
+  assert (
+    equal_message Success
+      (terminal_state (mitm_sequence ~a:a_actor ~b:b_actor ~e:eve_actor)));
   Stdio.printf "🎉 All assertions complete! 🎉\n"
