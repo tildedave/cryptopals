@@ -5,8 +5,8 @@ open Dh
 
 let run () =
   Stdio.printf "*** CHALLENGE 33: Implement Diffie-Hellman ***\n";
-  let params = (Bigint.of_int 2, given_prime) in
-  let a_keypair, b_keypair = (create_keypair params, create_keypair params) in
+  let g, p = (Bigint.of_int 2, given_prime) in
+  let a_keypair, b_keypair = (create_keypair ~g ~p, create_keypair ~g ~p) in
   assert (
     Bigint.equal
       (shared_secret a_keypair b_keypair.pub)

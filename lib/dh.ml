@@ -7,7 +7,7 @@ type keypair = {
   grp : (module Group with type t = Bigint.t);
 }
 
-let create_keypair (g, p) =
+let create_keypair ~g ~p =
   let module M =
     Make
       (BigintDomain)
@@ -25,10 +25,8 @@ let shared_secret kp pubk = groupexp_bigint kp.grp pubk kp.priv
 
 let%test_unit "diffie-hellman key exchange" =
   [%test_result: bool] ~expect:true
-    (let params = (Bigint.of_int 5, Bigint.of_int 37) in
-     let a_keypair, b_keypair =
-       (create_keypair params, create_keypair params)
-     in
+    (let g, p = (Bigint.of_int 5, Bigint.of_int 37) in
+     let a_keypair, b_keypair = (create_keypair ~g ~p, create_keypair ~g ~p) in
      Bigint.equal
        (shared_secret a_keypair b_keypair.pub)
        (shared_secret b_keypair a_keypair.pub))
@@ -48,10 +46,8 @@ let hash_bigint n (hash_algo : unit -> Cryptokit.hash) =
 
 let%test_unit "diffie-hellman key exchange (real values)" =
   [%test_result: bool] ~expect:true
-    (let params = (Bigint.of_int 2, given_prime) in
-     let a_keypair, b_keypair =
-       (create_keypair params, create_keypair params)
-     in
+    (let g, p = (Bigint.of_int 2, given_prime) in
+     let a_keypair, b_keypair = (create_keypair ~g ~p, create_keypair ~g ~p) in
      Bigint.equal
        (shared_secret a_keypair b_keypair.pub)
        (shared_secret b_keypair a_keypair.pub))

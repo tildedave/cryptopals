@@ -21,58 +21,76 @@ type message =
 [@@deriving equal, show]
 
 type actor_state = {
-  kp : keypair;
   mutable pk : Bigint.t option;
   mutable secret : string option;
 }
 
-let protocol_actor actor_name text =
-  let state = { kp = create_keypair (g, p); pk = None; secret = None } in
+let create_secret state kp partner_pk =
+  state.pk <- Some partner_pk;
+  state.secret <-
+    Some
+      (hash_bigint
+         (shared_secret kp partner_pk)
+         Cryptokit.Hash.sha1 [@alert "-crypto"])
+
+let secret_key state = String.sub (Option.value_exn state.secret) ~pos:0 ~len:16
+
+let a_actor actor_name text ~g ~p =
+  let kp = create_keypair ~g ~p in
+  let state = { pk = None; secret = None } in
   let padded_text = pad_to_blocksize pad_pkcs7 (Bytes.of_string text) 16 in
-  let create_secret partner_pk =
-    state.pk <- Some partner_pk;
-    state.secret <-
-      Some
-        (hash_bigint
-           (shared_secret state.kp partner_pk)
-           Cryptokit.Hash.sha1 [@alert "-crypto"])
-  in
-  let secret_key () =
-    String.sub (Option.value_exn state.secret) ~pos:0 ~len:16
-  in
   fun message ->
     match message with
-    | Begin -> SendParams { p; g; pub = state.kp.pub }
-    | SendParams { p; g; pub } -> begin
-        create_secret pub;
-        PublicKey state.kp.pub
-      end
+    | Begin -> SendParams { p; g; pub = kp.pub }
     | PublicKey partner_pk -> begin
-        create_secret partner_pk;
+        create_secret state kp partner_pk;
         let iv = Bits.random_bytes 16 in
         EncryptedMessage
           {
-            ciphertext = Crypto.aes_cbc_encrypt padded_text (secret_key ()) iv;
+            ciphertext =
+              Crypto.aes_cbc_encrypt padded_text (secret_key state) iv;
             iv;
           }
       end
+    | VerifyEncryptedMessage { ciphertext; iv } ->
+        let decrypted =
+          Crypto.aes_cbc_decrypt ciphertext (secret_key state) iv
+        in
+        if
+          equal_string (Bytes.to_string decrypted) (Bytes.to_string padded_text)
+        then Success
+        else Failure
+    | _ ->
+        Printf.failwithf "[%s] received invalid message: %s" actor_name
+          (show_message message) ()
+
+let b_actor actor_name =
+  let state = { pk = None; secret = None } in
+  let kp = ref None in
+  fun message ->
+    match message with
+    | SendParams { p; g; pub } -> begin
+        let kp_ = create_keypair ~g ~p in
+        kp := Some kp_;
+        create_secret state kp_ pub;
+        PublicKey kp_.pub
+      end
     | EncryptedMessage { ciphertext; iv } ->
-        let decrypted = Crypto.aes_cbc_decrypt ciphertext (secret_key ()) iv in
+        let decrypted =
+          Crypto.aes_cbc_decrypt ciphertext (secret_key state) iv
+        in
         let return_iv = Bits.random_bytes 16 in
         VerifyEncryptedMessage
           {
             (* don't need to re-pad ? *)
             ciphertext =
-              Crypto.aes_cbc_encrypt decrypted (secret_key ()) return_iv;
+              Crypto.aes_cbc_encrypt decrypted (secret_key state) return_iv;
             iv = return_iv;
           }
-    | VerifyEncryptedMessage { ciphertext; iv } ->
-        let decrypted = Crypto.aes_cbc_decrypt ciphertext (secret_key ()) iv in
-        if
-          equal_string (Bytes.to_string decrypted) (Bytes.to_string padded_text)
-        then Success
-        else Failure
-    | _ -> message
+    | Success | Failure -> message
+    | _ ->
+        Printf.failwithf "[%s] received invalid message: %s" actor_name
+          (show_message message) ()
 
 let mitm_actor actor_name confirm_text =
   let zero_key =
@@ -95,7 +113,7 @@ let mitm_actor actor_name confirm_text =
 (* shared secret would be 0 *)
 let%test_unit "shared secret is 0" =
   [%test_result: Bigint.t] ~expect:Bigint.zero
-    (let kp = create_keypair (g, p) in
+    (let kp = create_keypair ~g ~p in
      Numtheory.groupexp_bigint kp.grp p kp.priv)
 
 let run () =
@@ -109,9 +127,7 @@ Clairvoyants distress me,
 Commuters depress me—
 Met Stetson and gave him an earful.|}
   in
-  let a_actor, b_actor =
-    (protocol_actor "A" text, protocol_actor "B" "nothing")
-  in
+  let a_actor, b_actor = (a_actor "A" text ~g ~p, b_actor "B") in
   let eve_actor = mitm_actor "E" text in
   let normal_sequence =
     Sequence.unfold ~init:Begin ~f:(fun msg ->
