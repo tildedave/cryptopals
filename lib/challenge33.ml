@@ -1,8 +1,6 @@
 open Bignum
 open Base
 
-type keypair = { pub : Bigint.t; priv : Bigint.t }
-
 module type Domain = sig
   type t [@@deriving sexp_of]
 
@@ -79,7 +77,7 @@ module type Group = sig
   type t
 
   val one : t
-  val mult : t -> t -> t
+  val ( * ) : t -> t -> t
   val inv : t -> t
 end
 
@@ -97,7 +95,7 @@ module Make (D : Domain) (P : Prime with type t = D.t) :
 
   let one = D.one
 
-  let mult a b =
+  let ( * ) a b =
     let _, r = D.divmod (D.( * ) a b) P.p in
     r
 
@@ -128,10 +126,54 @@ let%test_unit "prime group" =
          end) in
      M.inv (Bigint.of_int 5))
 
-let modexp (module M : Group) a b p = 1
+let groupexp (type a) (module G : Group with type t = a) g (type b)
+    (module D : Domain with type t = b) n =
+  let y = ref G.one in
+  let two = D.( + ) D.one D.one in
+  if D.is_equal n D.zero then !y
+  else
+    let z = ref g in
+    let n_ = ref n in
+    while not (D.is_equal !n_ D.zero) do
+      let n_div_2, n_mod_2 = D.divmod !n_ two in
+      if D.is_equal n_mod_2 D.one then y := G.( * ) !z !y;
+      n_ := n_div_2;
+      z := G.( * ) !z !z
+    done;
+    !y
 
-(* let create_keypair (g, p) =
+let groupexp_int (type a) (module G : Group with type t = a) g n =
+  groupexp (module G) g (module IntDomain) n
+
+let groupexp_bigint (type a) (module G : Group with type t = a) g n =
+  groupexp (module G) g (module BigIntDomain) n
+
+type keypair = {
+  pub : Bigint.t;
+  priv : Bigint.t;
+  grp : (module Group with type t = Bigint.t);
+}
+
+let create_keypair (g, p) =
+  let module M =
+    Make
+      (BigIntDomain)
+      (struct
+        type t = Bigint.t
+
+        let p = p
+      end) in
   let open Bigint.O in
   let a_priv = Bigint.random (Bigint.of_int Int.max_value) % p in
-  let a_pub = modexp g a_priv p in
-  { pub = a_pub; priv = a_priv } *)
+  let a_pub = groupexp_bigint (module M) g a_priv in
+  { pub = a_pub; priv = a_priv; grp = (module M) }
+
+let%test_unit "diffie helmen key exchange" =
+  [%test_result: bool] ~expect:true
+    (let params = (Bigint.of_int 5, Bigint.of_int 37) in
+     let a_keypair, b_keypair =
+       (create_keypair params, create_keypair params)
+     in
+     Bigint.equal
+       (groupexp_bigint a_keypair.grp b_keypair.pub a_keypair.priv)
+       (groupexp_bigint b_keypair.grp a_keypair.pub b_keypair.priv))
