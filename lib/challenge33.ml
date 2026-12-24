@@ -1,7 +1,7 @@
 open Bignum
 open Base
 
-module type Domain = sig
+module type Ring = sig
   type t [@@deriving sexp_of]
 
   val one : t
@@ -9,19 +9,24 @@ module type Domain = sig
   val ( * ) : t -> t -> t
   val ( + ) : t -> t -> t
   val ( - ) : t -> t -> t
-  val divmod : t -> t -> t * t
   val is_equal : t -> t -> bool
+  val of_int : int -> t
+end
+
+module type Domain = sig
+  include Ring
+
+  val divmod : t -> t -> t * t
 end
 
 let euclid_extended (type a) (module D : Domain with type t = a) (u : a) (v : a)
     =
-  let u_vec = [| D.one; D.zero; u |] in
-  let v_vec = [| D.zero; D.one; v |] in
-  while not (D.is_equal v_vec.(2) D.zero) do
-    let q, _ = D.divmod u_vec.(2) v_vec.(2) in
-    let t_vec =
-      Array.init 3 ~f:(fun n -> D.( - ) u_vec.(n) (D.( * ) q v_vec.(n)))
-    in
+  let open D in
+  let u_vec = [| one; zero; u |] in
+  let v_vec = [| zero; one; v |] in
+  while not (is_equal v_vec.(2) zero) do
+    let q, _ = divmod u_vec.(2) v_vec.(2) in
+    let t_vec = Array.init 3 ~f:(fun n -> u_vec.(n) - (q * v_vec.(n))) in
     u_vec.(0) <- v_vec.(0);
     u_vec.(1) <- v_vec.(1);
     u_vec.(2) <- v_vec.(2);
@@ -31,7 +36,7 @@ let euclid_extended (type a) (module D : Domain with type t = a) (u : a) (v : a)
   done;
   (u_vec.(0), u_vec.(1), u_vec.(2))
 
-module IntDomain : Domain with type t = int = struct
+module IntRing : Ring with type t = int = struct
   type t = int
 
   let one = 1
@@ -39,12 +44,18 @@ module IntDomain : Domain with type t = int = struct
   let ( * ) = Int.( * )
   let ( + ) = Int.( + )
   let ( - ) = Int.( - )
-  let divmod a b = (a / b, a % b)
   let is_equal = equal_int
   let sexp_of_t = sexp_of_int
+  let of_int = Fn.id
 end
 
-module BigIntDomain : Domain with type t = Bigint.t = struct
+module IntDomain : Domain with type t = int = struct
+  include IntRing
+
+  let divmod a b = (a / b, a % b)
+end
+
+module BigintRing : Ring with type t = Bigint.t = struct
   type t = Bigint.t
 
   let one = Bigint.one
@@ -52,19 +63,23 @@ module BigIntDomain : Domain with type t = Bigint.t = struct
   let ( * ) = Bigint.( * )
   let ( + ) = Bigint.( + )
   let ( - ) = Bigint.( - )
+  let is_equal = Bigint.equal
+  let sexp_of_t = Bigint.sexp_of_t
+  let of_int = Bigint.of_int_exn
+end
+
+module BigintDomain : Domain with type t = Bigint.t = struct
+  include BigintRing
 
   let divmod a b =
     let open Bigint.O in
     (a / b, a % b)
-
-  let is_equal = Bigint.equal
-  let sexp_of_t = Bigint.sexp_of_t
 end
 
 let%test_unit "euclid extended with bigints" =
   [%test_result: int * int * int] ~expect:(337, -571, 34)
     ( euclid_extended
-        (module BigIntDomain)
+        (module BigintDomain)
         (Bigint.of_int 40902) (Bigint.of_int 24140)
     |> fun (a, b, c) ->
       (Bigint.to_int_exn a, Bigint.to_int_exn b, Bigint.to_int_exn c) )
@@ -96,7 +111,8 @@ module Make (D : Domain) (P : Prime with type t = D.t) :
   let one = D.one
 
   let ( * ) a b =
-    let _, r = D.divmod (D.( * ) a b) P.p in
+    let open D in
+    let _, r = divmod (a * b) P.p in
     r
 
   let inv a =
@@ -118,7 +134,7 @@ let%test_unit "prime group" =
     ~expect:(Bigint.of_string "49882191771321563769117248134500982314")
     (let module M =
        Make
-         (BigIntDomain)
+         (BigintDomain)
          (struct
            type t = Bigint.t
 
@@ -146,7 +162,7 @@ let groupexp_int (type a) (module G : Group with type t = a) g n =
   groupexp (module G) g (module IntDomain) n
 
 let groupexp_bigint (type a) (module G : Group with type t = a) g n =
-  groupexp (module G) g (module BigIntDomain) n
+  groupexp (module G) g (module BigintDomain) n
 
 type keypair = {
   pub : Bigint.t;
@@ -157,7 +173,7 @@ type keypair = {
 let create_keypair (g, p) =
   let module M =
     Make
-      (BigIntDomain)
+      (BigintDomain)
       (struct
         type t = Bigint.t
 
@@ -168,12 +184,49 @@ let create_keypair (g, p) =
   let a_pub = groupexp_bigint (module M) g a_priv in
   { pub = a_pub; priv = a_priv; grp = (module M) }
 
-let%test_unit "diffie helmen key exchange" =
+let shared_secret kp pubk = groupexp_bigint kp.grp pubk kp.priv
+
+let%test_unit "diffie-hellman key exchange" =
   [%test_result: bool] ~expect:true
     (let params = (Bigint.of_int 5, Bigint.of_int 37) in
      let a_keypair, b_keypair =
        (create_keypair params, create_keypair params)
      in
      Bigint.equal
-       (groupexp_bigint a_keypair.grp b_keypair.pub a_keypair.priv)
-       (groupexp_bigint b_keypair.grp a_keypair.pub b_keypair.priv))
+       (shared_secret a_keypair b_keypair.pub)
+       (shared_secret b_keypair a_keypair.pub))
+
+let given_prime =
+  Bigint.of_string
+    "0xffffffffffffffffc90fdaa22168c234c4c6628b80dc1cd129024e088a67cc74020bbea63b139b22514a08798e3404ddef9519b3cd3a431b302b0a6df25f14374fe1356d6d51c245e485b576625e7ec6f44c42e9a637ed6b0bff5cb6f406b7edee386bfb5a899fa5ae9f24117c4b1fe649286651ece45b3dc2007cb8a163bf0598da48361c55d39a69163fa8fd24cf5f83655d23dca3ad961c62f356208552bb9ed529077096966d670c354e4abc9804f1746c08ca237327fffffffffffffff"
+
+let hash_bigint n (hash_algo : unit -> Cryptokit.hash) =
+  n |> Bigint.to_zarith_bigint |> Z.to_bits
+  |> String.rstrip ~drop:(Char.equal '\000')
+  |> String.rev
+  |> fun s ->
+  let hash = hash_algo () in
+  hash#add_string s;
+  hash#result
+
+let%test_unit "diffie-hellman key exchange (real values)" =
+  [%test_result: bool] ~expect:true
+    (let params = (Bigint.of_int 2, given_prime) in
+     let a_keypair, b_keypair =
+       (create_keypair params, create_keypair params)
+     in
+     Bigint.equal
+       (shared_secret a_keypair b_keypair.pub)
+       (shared_secret b_keypair a_keypair.pub))
+
+let run () =
+  Stdio.printf "*** CHALLENGE 33: Implement Diffie-Hellman ***\n";
+  let params = (Bigint.of_int 2, given_prime) in
+  let a_keypair, b_keypair = (create_keypair params, create_keypair params) in
+  assert (
+    Bigint.equal
+      (shared_secret a_keypair b_keypair.pub)
+      (shared_secret b_keypair a_keypair.pub));
+  Stdio.printf "Shared secret = %s\n"
+    (Bigint.to_string (shared_secret a_keypair b_keypair.pub));
+  Stdio.printf "🎉 All assertions complete! 🎉\n"
