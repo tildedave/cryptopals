@@ -141,15 +141,16 @@ let%test_unit "prime group" =
 
 let groupexp (type a) (module G : Group with type t = a) g (type b)
     (module D : Domain with type t = b) n =
+  let open D in
   let y = ref G.one in
-  let two = D.( + ) D.one D.one in
-  if D.is_equal n D.zero then !y
+  let two = of_int 2 in
+  if is_equal n zero then !y
   else
     let z = ref g in
     let n_ = ref n in
-    while not (D.is_equal !n_ D.zero) do
-      let n_div_2, n_mod_2 = D.divmod !n_ two in
-      if D.is_equal n_mod_2 D.one then y := G.( * ) !z !y;
+    while not (is_equal !n_ zero) do
+      let n_div_2, n_mod_2 = divmod !n_ two in
+      if is_equal n_mod_2 one then y := G.( * ) !z !y;
       n_ := n_div_2;
       z := G.( * ) !z !z
     done;
@@ -160,3 +161,82 @@ let groupexp_int (type a) (module G : Group with type t = a) g n =
 
 let groupexp_bigint (type a) (module G : Group with type t = a) g n =
   groupexp (module G) g (module BigintDomain) n
+
+let factor_powers_of_two (type a) (module D : Domain with type t = a) n =
+  let open D in
+  let s, d, flag = (ref zero, ref n, ref true) in
+  while !flag do
+    let d_, m = divmod !d (of_int 2) in
+    if not (is_equal m zero) then flag := false
+    else (
+      d := d_;
+      s := !s + one)
+  done;
+  (!s, !d)
+
+let%test_unit "factor_powers_of_two" =
+  [%test_result: int * int] ~expect:(8, 7)
+    (factor_powers_of_two (module IntDomain) 1792)
+
+let%test_unit "factor_powers_of_two" =
+  [%test_result: int * int] ~expect:(0, 13)
+    (factor_powers_of_two (module IntDomain) 13)
+
+let%test_unit "factor_powers_of_two" =
+  [%test_result: int * int] ~expect:(2, 3)
+    (factor_powers_of_two (module IntDomain) 12)
+
+let is_probable_prime (type a) (module D : Domain with type t = a) ?(k = 20)
+    ~(randomizer : a -> a) (n : a) =
+  let open D in
+  let module G =
+    Make
+      (D)
+      (struct
+        type t = a
+
+        let x = n
+      end) in
+  let s, d = factor_powers_of_two (module D) (n - one) in
+  let flag = ref true in
+  let it = ref 0 in
+  while !it < k && !flag do
+    it := Int.( + ) !it 1;
+    let a = of_int 2 + randomizer (n - of_int 4) in
+    let x = ref (groupexp (module G) a (module D) d) in
+    let i = ref zero in
+    let y = ref zero in
+    while (not (is_equal !i s)) && !flag do
+      y := groupexp (module G) !x (module D) (of_int 2);
+      if
+        is_equal !y one
+        && (not (is_equal !x one))
+        && not (is_equal !x (n - one))
+      then flag := false;
+      x := !y;
+      i := !i + one
+    done;
+    if not (is_equal !y one) then flag := false
+  done;
+  !flag
+
+let%test_unit "is_probable_prime" =
+  [%test_result: bool] ~expect:true
+    (is_probable_prime (module IntDomain) 2347 ~randomizer:Random.int)
+
+let%test_unit "is_probable_prime" =
+  [%test_result: bool] ~expect:false
+    (is_probable_prime (module IntDomain) 2349 ~randomizer:Random.int)
+
+let random_prime (type a) (module D : Domain with type t = a) x
+    (randomizer : a -> a) =
+  let rec try_prime () =
+    let open D in
+    let p = randomizer x in
+    Out_channel.flush_all ();
+    let _, m = divmod p (of_int 2) in
+    if is_equal m zero then try_prime ()
+    else if is_probable_prime (module D) p ~randomizer then p
+    else try_prime ()
+  in
+  try_prime ()
