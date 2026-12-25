@@ -13,10 +13,11 @@ let mitm_actor_g_one actor_name confirm_text =
     | SendParams { p; g; pub } -> SendParams { p; g = Bigint.one; pub }
     | EncryptedMessage { ciphertext; iv } ->
         let decrypted = Crypto.aes_cbc_decrypt ciphertext one_key iv in
-        assert (
+        if
           String.is_substring ~substring:confirm_text
-            (Bytes.to_string decrypted));
-        Success
+            (Bytes.to_string decrypted)
+        then Success
+        else Failure
         (* B is using secret key (A ** b) % p which we don't have access to
            unless we do some shenanigans on A's public key *)
     | _ -> message
@@ -32,10 +33,11 @@ let mitm_actor_g_p actor_name confirm_text =
     | SendParams { p; g; pub } -> SendParams { p; g = p; pub }
     | EncryptedMessage { ciphertext; iv } ->
         let decrypted = Crypto.aes_cbc_decrypt ciphertext zero_key iv in
-        assert (
+        if
           String.is_substring ~substring:confirm_text
-            (Bytes.to_string decrypted));
-        Success
+            (Bytes.to_string decrypted)
+        then Success
+        else Failure
         (* B is using secret key (A ** b) % p which we don't have access to
            unless we do some shenanigans on A's public key *)
     | _ -> message
@@ -48,7 +50,6 @@ let mitm_actor_g_p_minus_one actor_name confirm_text =
   in
   let p_minus_one = ref Bigint.zero in
   let p_minus_one_key () =
-    Stdio.printf "%s\n" (Bigint.to_string !p_minus_one);
     String.sub
       (hash_bigint !p_minus_one Cryptokit.Hash.sha1 [@alert "-crypto"])
       ~pos:0 ~len:16
@@ -65,12 +66,13 @@ let mitm_actor_g_p_minus_one actor_name confirm_text =
         let decrypted_two =
           Crypto.aes_cbc_decrypt ciphertext (p_minus_one_key ()) iv
         in
-        assert (
+        if
           String.is_substring ~substring:confirm_text
             (Bytes.to_string decrypted_one)
           || String.is_substring ~substring:confirm_text
-               (Bytes.to_string decrypted_two));
-        Success
+               (Bytes.to_string decrypted_two)
+        then Success
+        else Failure
         (* B is using secret key (A ** b) % p which we don't have access to
            unless we do some shenanigans on A's public key *)
     | _ -> message
