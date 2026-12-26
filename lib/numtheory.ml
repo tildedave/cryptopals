@@ -1,4 +1,5 @@
 open Base
+open With_return
 
 module type Ring = sig
   type t [@@deriving sexp_of]
@@ -101,6 +102,21 @@ module type Param = sig
   val x : t
 end
 
+exception NoInverse
+
+let invmod (type a) (module D : EuclideanDomain with type t = a) a n =
+  (* find ax + by = 1 using euclid extended *)
+  let x, y, g = euclid_extended (module D) a n in
+  if not (D.is_equal g D.one) then
+    (* Printf.failwithf "%s did not have an inverse mod %s"
+      (Sexp.to_string (D.sexp_of_t a))
+      (Sexp.to_string (D.sexp_of_t n))
+      (); *)
+    raise NoInverse
+  else
+    (* ax + bn = 1 --> ax = 1 mod n -> x is the inverse *)
+    x
+
 module Make (D : EuclideanDomain) (P : Param with type t = D.t) :
   Group with type t = D.t = struct
   type t = D.t
@@ -112,17 +128,7 @@ module Make (D : EuclideanDomain) (P : Param with type t = D.t) :
     let _, r = divmod (a * b) P.x in
     r
 
-  let inv a =
-    (* find ax + by = 1 using euclid extended *)
-    let x, y, g = euclid_extended (module D) a P.x in
-    if not (D.is_equal g D.one) then
-      Printf.failwithf "%s did not have an inverse mod %s"
-        (Sexp.to_string (D.sexp_of_t a))
-        (Sexp.to_string (D.sexp_of_t P.x))
-        ()
-    else
-      (* ax + bp = 1 --> ax = 1 mod p -> x is the inverse *)
-      x
+  let inv a = invmod (module D) a P.x
 end
 
 (* prime given to us by the gods of random_prime ((2 ** 128) - 1) in Sagemath *)
@@ -162,6 +168,10 @@ let groupexp_int (type a) (module G : Group with type t = a) g n =
 let groupexp_bigint (type a) (module G : Group with type t = a) g n =
   groupexp (module G) g (module BigintEuclideanDomain) n
 
+let is_even (type a) (module D : EuclideanDomain with type t = a) n =
+  let open D in
+  is_equal (snd (divmod n (of_int 2))) zero
+
 let factor_powers_of_two (type a) (module D : EuclideanDomain with type t = a) n
     =
   let open D in
@@ -188,42 +198,65 @@ let%test_unit "factor_powers_of_two" =
     (factor_powers_of_two (module IntEuclideanDomain) 12)
 
 let is_probable_prime (type a) (module D : EuclideanDomain with type t = a)
-    ?(k = 20) ~(randomizer : a -> a) (n : a) =
-  let open D in
-  let module G =
-    Make
-      (D)
-      (struct
-        type t = a
+    ?(k = 10) ~(randomizer : a -> a) (n : a) =
+  (* miller-rabin assumes the input is odd *)
+  if is_even (module D) n then false
+  else
+    let open D in
+    let module G =
+      Make
+        (D)
+        (struct
+          type t = a
 
-        let x = n
-      end) in
-  let s, d = factor_powers_of_two (module D) (n - one) in
-  let flag = ref true in
-  let it = ref 0 in
-  while !it < k && !flag do
-    it := Int.( + ) !it 1;
-    let a = of_int 2 + randomizer (n - of_int 4) in
-    let x = ref (groupexp (module G) a (module D) d) in
-    let i = ref zero in
-    let y = ref zero in
-    while (not (is_equal !i s)) && !flag do
-      y := groupexp (module G) !x (module D) (of_int 2);
-      if
-        is_equal !y one
-        && (not (is_equal !x one))
-        && not (is_equal !x (n - one))
-      then flag := false;
-      x := !y;
-      i := !i + one
-    done;
-    if not (is_equal !y one) then flag := false
-  done;
-  !flag
+          let x = n
+        end) in
+    let s, d = factor_powers_of_two (module D) (n - one) in
+    let flag = ref true in
+    with_return (fun r ->
+        for i = 0 to k do
+          let a = of_int 2 + randomizer (n - of_int 4) in
+          let x = ref (groupexp (module G) a (module D) d) in
+          let i = ref zero in
+          let y = ref zero in
+          while (not (is_equal !i s)) && !flag do
+            y := groupexp (module G) !x (module D) (of_int 2);
+            if
+              is_equal !y one
+              && (not (is_equal !x one))
+              && not (is_equal !x (n - one))
+            then r.return false;
+            x := !y;
+            i := !i + one
+          done;
+          if not (is_equal !y one) then r.return false
+        done;
+        r.return true)
 
 let%test_unit "is_probable_prime" =
-  [%test_result: bool] ~expect:true
-    (is_probable_prime (module IntEuclideanDomain) 2347 ~randomizer:Random.int)
+  [%test_result: int list]
+    ~expect:
+      [
+        150107;
+        150131;
+        150151;
+        150169;
+        150193;
+        150197;
+        150203;
+        150209;
+        150211;
+        150217;
+        150221;
+        150223;
+        150239;
+        150247;
+        150287;
+        150299;
+      ]
+    (List.filter
+       ~f:(is_probable_prime (module IntEuclideanDomain) ~randomizer:Random.int)
+       (List.range 150100 150300))
 
 let%test_unit "is_probable_prime" =
   [%test_result: bool] ~expect:false
