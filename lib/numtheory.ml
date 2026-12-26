@@ -17,6 +17,7 @@ module type EuclideanDomain = sig
   include Ring
 
   val divmod : t -> t -> t * t
+  val is_negative : t -> bool (* I need this to ensure invmod is positive *)
 end
 
 let euclid_extended (type a) (module D : EuclideanDomain with type t = a)
@@ -53,6 +54,7 @@ module IntEuclideanDomain : EuclideanDomain with type t = int = struct
   include IntRing
 
   let divmod a b = (a / b, a % b)
+  let is_negative a = a < 0
 end
 
 module BigintRing : Ring with type t = Bigint.t = struct
@@ -74,6 +76,10 @@ module BigintEuclideanDomain : EuclideanDomain with type t = Bigint.t = struct
   let divmod a b =
     let open Bigint.O in
     (a / b, a % b)
+
+  let is_negative a =
+    let open Bigint.O in
+    a < Bigint.zero
 end
 
 let%test_unit "euclid extended with bigints" =
@@ -113,9 +119,13 @@ let invmod (type a) (module D : EuclideanDomain with type t = a) a n =
       (Sexp.to_string (D.sexp_of_t n))
       (); *)
     raise NoInverse
-  else
+  else if
     (* ax + bn = 1 --> ax = 1 mod n -> x is the inverse *)
-    x
+    D.is_negative x
+  then
+    let open D in
+    x + n
+  else x
 
 module Make (D : EuclideanDomain) (P : Param with type t = D.t) :
   Group with type t = D.t = struct
@@ -145,19 +155,22 @@ let%test_unit "prime group" =
          end) in
      M.inv (Bigint.of_int 5))
 
+let is_even (type a) (module D : EuclideanDomain with type t = a) n =
+  let open D in
+  is_equal (snd (divmod n (of_int 2))) zero
+
 let groupexp (type a) (module G : Group with type t = a) g (type b)
     (module D : EuclideanDomain with type t = b) n =
   let open D in
+  assert (not (is_negative n));
   let y = ref G.one in
-  let two = of_int 2 in
   if is_equal n zero then !y
   else
     let z = ref g in
     let n_ = ref n in
     while not (is_equal !n_ zero) do
-      let n_div_2, n_mod_2 = divmod !n_ two in
-      if is_equal n_mod_2 one then y := G.( * ) !z !y;
-      n_ := n_div_2;
+      if not (is_even (module D) !n_) then y := G.( * ) !z !y;
+      n_ := fst (divmod !n_ (of_int 2));
       z := G.( * ) !z !z
     done;
     !y
@@ -167,10 +180,6 @@ let groupexp_int (type a) (module G : Group with type t = a) g n =
 
 let groupexp_bigint (type a) (module G : Group with type t = a) g n =
   groupexp (module G) g (module BigintEuclideanDomain) n
-
-let is_even (type a) (module D : EuclideanDomain with type t = a) n =
-  let open D in
-  is_equal (snd (divmod n (of_int 2))) zero
 
 let factor_powers_of_two (type a) (module D : EuclideanDomain with type t = a) n
     =
