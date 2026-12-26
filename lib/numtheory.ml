@@ -118,14 +118,17 @@ let invmod (type a) (module D : EuclideanDomain with type t = a) a n =
       (Sexp.to_string (D.sexp_of_t a))
       (Sexp.to_string (D.sexp_of_t n))
       (); *)
-    raise NoInverse
+    None
   else if
     (* ax + bn = 1 --> ax = 1 mod n -> x is the inverse *)
     D.is_negative x
   then
     let open D in
-    x + n
-  else x
+    Some (x + n)
+  else Some x
+
+let invmod_exn (type a) (module D : EuclideanDomain with type t = a) a n =
+  match invmod (module D) a n with Some n -> n | None -> raise NoInverse
 
 module Make (D : EuclideanDomain) (P : Param with type t = D.t) :
   Group with type t = D.t = struct
@@ -138,7 +141,7 @@ module Make (D : EuclideanDomain) (P : Param with type t = D.t) :
     let _, r = divmod (a * b) P.x in
     r
 
-  let inv a = invmod (module D) a P.x
+  let inv a = invmod_exn (module D) a P.x
 end
 
 (* prime given to us by the gods of random_prime ((2 ** 128) - 1) in Sagemath *)
