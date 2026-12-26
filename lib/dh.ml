@@ -10,7 +10,7 @@ type keypair = {
 let create_keypair ~g ~p =
   let module M =
     Make
-      (BigintDomain)
+      (BigintEuclideanDomain)
       (struct
         type t = Bigint.t
 

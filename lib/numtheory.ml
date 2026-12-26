@@ -12,14 +12,14 @@ module type Ring = sig
   val of_int : int -> t
 end
 
-module type Domain = sig
+module type EuclideanDomain = sig
   include Ring
 
   val divmod : t -> t -> t * t
 end
 
-let euclid_extended (type a) (module D : Domain with type t = a) (u : a) (v : a)
-    =
+let euclid_extended (type a) (module D : EuclideanDomain with type t = a)
+    (u : a) (v : a) =
   let open D in
   let u_vec = [| one; zero; u |] in
   let v_vec = [| zero; one; v |] in
@@ -48,7 +48,7 @@ module IntRing : Ring with type t = int = struct
   let of_int = Fn.id
 end
 
-module IntDomain : Domain with type t = int = struct
+module IntEuclideanDomain : EuclideanDomain with type t = int = struct
   include IntRing
 
   let divmod a b = (a / b, a % b)
@@ -67,7 +67,7 @@ module BigintRing : Ring with type t = Bigint.t = struct
   let of_int = Bigint.of_int_exn
 end
 
-module BigintDomain : Domain with type t = Bigint.t = struct
+module BigintEuclideanDomain : EuclideanDomain with type t = Bigint.t = struct
   include BigintRing
 
   let divmod a b =
@@ -78,14 +78,14 @@ end
 let%test_unit "euclid extended with bigints" =
   [%test_result: int * int * int] ~expect:(337, -571, 34)
     ( euclid_extended
-        (module BigintDomain)
+        (module BigintEuclideanDomain)
         (Bigint.of_int 40902) (Bigint.of_int 24140)
     |> fun (a, b, c) ->
       (Bigint.to_int_exn a, Bigint.to_int_exn b, Bigint.to_int_exn c) )
 
 let%test_unit "euclid extended with ints" =
   [%test_result: int * int * int] ~expect:(337, -571, 34)
-    (euclid_extended (module IntDomain) 40902 24140)
+    (euclid_extended (module IntEuclideanDomain) 40902 24140)
 
 module type Group = sig
   type t
@@ -101,7 +101,7 @@ module type Param = sig
   val x : t
 end
 
-module Make (D : Domain) (P : Param with type t = D.t) :
+module Make (D : EuclideanDomain) (P : Param with type t = D.t) :
   Group with type t = D.t = struct
   type t = D.t
 
@@ -131,7 +131,7 @@ let%test_unit "prime group" =
     ~expect:(Bigint.of_string "49882191771321563769117248134500982314")
     (let module M =
        Make
-         (BigintDomain)
+         (BigintEuclideanDomain)
          (struct
            type t = Bigint.t
 
@@ -140,7 +140,7 @@ let%test_unit "prime group" =
      M.inv (Bigint.of_int 5))
 
 let groupexp (type a) (module G : Group with type t = a) g (type b)
-    (module D : Domain with type t = b) n =
+    (module D : EuclideanDomain with type t = b) n =
   let open D in
   let y = ref G.one in
   let two = of_int 2 in
@@ -157,12 +157,13 @@ let groupexp (type a) (module G : Group with type t = a) g (type b)
     !y
 
 let groupexp_int (type a) (module G : Group with type t = a) g n =
-  groupexp (module G) g (module IntDomain) n
+  groupexp (module G) g (module IntEuclideanDomain) n
 
 let groupexp_bigint (type a) (module G : Group with type t = a) g n =
-  groupexp (module G) g (module BigintDomain) n
+  groupexp (module G) g (module BigintEuclideanDomain) n
 
-let factor_powers_of_two (type a) (module D : Domain with type t = a) n =
+let factor_powers_of_two (type a) (module D : EuclideanDomain with type t = a) n
+    =
   let open D in
   let s, d, flag = (ref zero, ref n, ref true) in
   while !flag do
@@ -176,18 +177,18 @@ let factor_powers_of_two (type a) (module D : Domain with type t = a) n =
 
 let%test_unit "factor_powers_of_two" =
   [%test_result: int * int] ~expect:(8, 7)
-    (factor_powers_of_two (module IntDomain) 1792)
+    (factor_powers_of_two (module IntEuclideanDomain) 1792)
 
 let%test_unit "factor_powers_of_two" =
   [%test_result: int * int] ~expect:(0, 13)
-    (factor_powers_of_two (module IntDomain) 13)
+    (factor_powers_of_two (module IntEuclideanDomain) 13)
 
 let%test_unit "factor_powers_of_two" =
   [%test_result: int * int] ~expect:(2, 3)
-    (factor_powers_of_two (module IntDomain) 12)
+    (factor_powers_of_two (module IntEuclideanDomain) 12)
 
-let is_probable_prime (type a) (module D : Domain with type t = a) ?(k = 20)
-    ~(randomizer : a -> a) (n : a) =
+let is_probable_prime (type a) (module D : EuclideanDomain with type t = a)
+    ?(k = 20) ~(randomizer : a -> a) (n : a) =
   let open D in
   let module G =
     Make
@@ -222,13 +223,13 @@ let is_probable_prime (type a) (module D : Domain with type t = a) ?(k = 20)
 
 let%test_unit "is_probable_prime" =
   [%test_result: bool] ~expect:true
-    (is_probable_prime (module IntDomain) 2347 ~randomizer:Random.int)
+    (is_probable_prime (module IntEuclideanDomain) 2347 ~randomizer:Random.int)
 
 let%test_unit "is_probable_prime" =
   [%test_result: bool] ~expect:false
-    (is_probable_prime (module IntDomain) 2349 ~randomizer:Random.int)
+    (is_probable_prime (module IntEuclideanDomain) 2349 ~randomizer:Random.int)
 
-let random_prime (type a) (module D : Domain with type t = a) x
+let random_prime (type a) (module D : EuclideanDomain with type t = a) x
     (randomizer : a -> a) =
   let rec try_prime () =
     let open D in
