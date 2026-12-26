@@ -107,10 +107,10 @@ let rsa_decrypt_string kp n =
   |> rsa_decrypt (module BigintEuclideanDomain) kp
   |> Bigint.Hex.to_string
   |> String.chop_prefix_exn ~prefix:"0x"
+  |> (fun s -> if equal_int 0 (String.length s % 2) then s else "0" ^ s)
   |> String.to_list |> List.chunks_of ~length:2
   |> List.map ~f:(fun cl ->
       match cl with
-      (* last list may have fewer *)
       | [ c1; c2 ] ->
           (Char.get_hex_digit_exn c1 * 16) + Char.get_hex_digit_exn c2
       | _ -> failwith "impossible")
@@ -133,12 +133,12 @@ let run () =
   let kp =
     create_rsa_keypair
       (module BigintEuclideanDomain)
-      (Bigint.of_string "1000000000000000000000000000000000000000000000000")
+      (Bigint.of_string "1000000000000000000000000000000000000000000000000000")
       Bigint.random
   in
   assert (
     equal_string
       (rsa_decrypt_string kp
-         (rsa_encrypt_string kp {|~Cryptopals Christmas 2026~|}))
-      {|~Cryptopals Christmas 2026~|});
+         (rsa_encrypt_string kp {|~🎉🎉 Cryptopals Christmas 🎉🎉~|}))
+      {|~🎉🎉 Cryptopals Christmas 🎉🎉~|});
   Stdio.printf "🎉 All assertions complete! 🎉\n"
