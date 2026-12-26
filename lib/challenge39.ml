@@ -42,12 +42,22 @@ let rsa_decrypt (type a) (module D : EuclideanDomain with type t = a)
 
         let x = n
       end) in
-  groupexp (module G) c (module D) d
+  let r = groupexp (module G) c (module D) d in
+  Stdio.printf "%s ** %s = %s\n"
+    (Sexp.to_string (D.sexp_of_t c))
+    (Sexp.to_string (D.sexp_of_t d))
+    (Sexp.to_string (D.sexp_of_t r));
+  r
+
+(*
+>>> (156333213820 - 52111071273)
+104222142547
+*)
 
 let%test_unit "rsa encrypt/decrypt (int)" =
   [%test_result: int] ~expect:42
     (let kp =
-       create_rsa_keypair (module IntEuclideanDomain) 100_000 Random.int
+       create_rsa_keypair (module IntEuclideanDomain) 1_000_000 Random.int
      in
      rsa_decrypt
        (module IntEuclideanDomain)
