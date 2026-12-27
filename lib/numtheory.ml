@@ -209,6 +209,7 @@ let%test_unit "factor_powers_of_two" =
   [%test_result: int * int] ~expect:(2, 3)
     (factor_powers_of_two (module IntEuclideanDomain) 12)
 
+(* Miller-Rabin (from Wikipedia) *)
 let is_probable_prime (type a) (module D : EuclideanDomain with type t = a)
     ?(k = 10) ~(randomizer : a -> a) (n : a) =
   (* miller-rabin assumes the input is odd *)
@@ -279,10 +280,36 @@ let random_prime (type a) (module D : EuclideanDomain with type t = a) x
   let rec try_prime () =
     let open D in
     let p = randomizer x in
-    Out_channel.flush_all ();
     let _, m = divmod p (of_int 2) in
     if is_equal m zero then try_prime ()
     else if is_probable_prime (module D) p ~randomizer then p
     else try_prime ()
   in
   try_prime ()
+
+let crt_inductive (type a) (module D : EuclideanDomain with type t = a) l =
+  match l with
+  | [] -> failwith "invalid"
+  | (x1, m1) :: tl ->
+      List.fold
+        ~f:(fun (m, x) (xi, mi) ->
+          let open D in
+          let u, v, g = euclid_extended (module D) m mi in
+          if is_equal g one then
+            let xnext = (u * m * xi) + (v * mi * x) in
+            let mnext = m * mi in
+            (mnext, snd (divmod xnext mnext))
+          else
+            Printf.failwithf "moduli were not coprime: %s * %s + %s * %s = %s"
+              (Sexp.to_string (sexp_of_t u))
+              (Sexp.to_string (sexp_of_t m))
+              (Sexp.to_string (sexp_of_t v))
+              (Sexp.to_string (sexp_of_t mi))
+              (Sexp.to_string (sexp_of_t g))
+              ())
+        ~init:(m1, x1) tl
+      |> snd
+
+let%test_unit "crt_inductive" =
+  [%test_result: int] ~expect:23
+    (crt_inductive (module IntEuclideanDomain) [ (2, 3); (3, 5); (2, 7) ])
