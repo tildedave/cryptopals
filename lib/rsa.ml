@@ -85,10 +85,12 @@ let%test_unit "rsa encrypt/decrypt (big numbers)" =
           kp
           (rsa_encrypt (module Bigint) kp (Bigint.of_int 42))))
 
-let rsa_encrypt_string kp s =
+let string_to_rsa_num s =
   s |> String.concat_map ~f:(fun ch -> Printf.sprintf "%02x" (Char.to_int ch))
-  |> fun s ->
-  Bigint.of_string ("0x" ^ s)
+  |> fun s -> Bigint.of_string ("0x" ^ s)
+
+let rsa_encrypt_string kp s =
+  s |> string_to_rsa_num
   |> (fun n ->
   if Bigint.( < ) n kp.modulus then n
   else

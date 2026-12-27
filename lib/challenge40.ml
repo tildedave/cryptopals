@@ -25,6 +25,6 @@ let run () =
   in
   (* find cube root of x ... *)
   let decrypted = rsa_num_to_string (cube_root x) in
-  Stdio.printf "secret=%s decrypted=%s\n" secret decrypted;
+  Stdio.printf "secret=%s\ndecrypted=%s\n" secret decrypted;
   assert (equal_string secret decrypted);
   Stdio.printf "🎉 All assertions complete! 🎉\n"
