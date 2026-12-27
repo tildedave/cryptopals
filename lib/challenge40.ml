@@ -4,8 +4,9 @@ open Rsa
 let make_keypair () =
   create_rsa_keypair
     (module Bigint)
-    (Bigint.of_string
-       "1000000000000000000000000000000000000000000000000000000000000000000000")
+    (let open Bigint.O in
+     Bigint.of_int 2 ** Bigint.of_int 256)
+    (* 1024 bits is a lot *)
     Bigint.random
 
 let cube_root x = Bigint.of_zarith_bigint (Z.root (Bigint.to_zarith_bigint x) 3)
