@@ -68,25 +68,22 @@ let rsa_decrypt (type a) (module D : EuclideanDomain with type t = a)
 
 let%test_unit "rsa encrypt/decrypt (small numbers)" =
   [%test_result: int] ~expect:42
-    (let kp = create_rsa_keypair (module IntEuclideanDomain) 2000 Random.int in
-     rsa_decrypt
-       (module IntEuclideanDomain)
-       kp
-       (rsa_encrypt (module IntEuclideanDomain) kp 42))
+    (let kp = create_rsa_keypair (module Int) 2000 Random.int in
+     rsa_decrypt (module Int) kp (rsa_encrypt (module Int) kp 42))
 
 let%test_unit "rsa encrypt/decrypt (big numbers)" =
   [%test_result: int] ~expect:42
     (let kp =
        create_rsa_keypair
-         (module BigintEuclideanDomain)
+         (module Bigint)
          (Bigint.of_string "1000000000000000000000000000000")
          Bigint.random
      in
      Bigint.to_int_exn
        (rsa_decrypt
-          (module BigintEuclideanDomain)
+          (module Bigint)
           kp
-          (rsa_encrypt (module BigintEuclideanDomain) kp (Bigint.of_int 42))))
+          (rsa_encrypt (module Bigint) kp (Bigint.of_int 42))))
 
 let rsa_encrypt_string kp s =
   s |> String.concat_map ~f:(fun ch -> Printf.sprintf "%02x" (Char.to_int ch))
@@ -99,12 +96,12 @@ let rsa_encrypt_string kp s =
       (Bigint.to_string n)
       (Bigint.to_string kp.modulus)
       ())
-  |> rsa_encrypt (module BigintEuclideanDomain) kp
+  |> rsa_encrypt (module Bigint) kp
 
 (* now we have a string in hex-ish notation, need to convert each Char back to the string *)
 let rsa_decrypt_string kp n =
   n
-  |> rsa_decrypt (module BigintEuclideanDomain) kp
+  |> rsa_decrypt (module Bigint) kp
   |> Bigint.Hex.to_string
   |> String.chop_prefix_exn ~prefix:"0x"
   |> (fun s -> if equal_int 0 (String.length s % 2) then s else "0" ^ s)
@@ -122,7 +119,7 @@ let%test_unit "rsa encrypt/decrypt strings" =
   [%test_result: string] ~expect:{|This is a short string.|}
     (let kp =
        create_rsa_keypair
-         (module BigintEuclideanDomain)
+         (module Bigint)
          (Bigint.of_string "1000000000000000000000000000000000000000000000000")
          Bigint.random
      in
@@ -132,7 +129,7 @@ let run () =
   Stdio.printf "*** CHALLENGE 39: Implement RSA\n";
   let kp =
     create_rsa_keypair
-      (module BigintEuclideanDomain)
+      (module Bigint)
       (Bigint.of_string "1000000000000000000000000000000000000000000000000000")
       Bigint.random
   in
