@@ -6,7 +6,7 @@ let make_keypair () =
   create_rsa_keypair
     (module Bigint)
     (let open Bigint.O in
-     Bigint.of_int 2 ** Bigint.of_int 256)
+     Bigint.of_int 2 lsl 256)
     Bigint.random
 
 let run () =
