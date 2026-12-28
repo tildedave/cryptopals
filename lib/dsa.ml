@@ -37,9 +37,22 @@ let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
 
         let x = p
       end) in
+  let module GQ =
+    Make
+      (D)
+      (struct
+        type t = a
+
+        let x = q
+      end) in
   let r = groupexp (module GP) g (module D) k % q in
-  (* must handle reselection for r = 0 case *)
-  let s = GP.inv k * (hasher msg + (priv * r)) % q in
+  assert (not (equal r zero));
+  (* must handle reselection for r = 0 / s = 0 cases *)
+  let s =
+    let open GQ in
+    inv k * (hasher msg + (priv * r))
+  in
+  assert (not (equal s zero));
   (r, s)
 
 let dsa_verify (type a) (module D : EuclideanDomain with type t = a)
