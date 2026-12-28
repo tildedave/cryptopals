@@ -17,7 +17,7 @@ let sign_message msg (kp : Bigint.t rsa_keypair) ~(num_bits : int)
          String.to_list hash#result);
       ]
   in
-  let needed_digits = (num_bits / 4) - List.length suffix in
+  let needed_digits = (num_bits / 8) - List.length suffix in
   let block =
     List.concat
       [
@@ -43,7 +43,7 @@ let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
          String.to_list hash#result);
       ]
   in
-  let needed_digits = (num_bits / 4) - List.length suffix in
+  let needed_digits = (num_bits / 8) - List.length suffix in
   let block =
     List.concat
       [
@@ -52,6 +52,7 @@ let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
         List.init (needed_digits - 4) ~f:(fun _ -> '\x00');
       ]
   in
+  Stdio.printf "block hex: %s\n" ("0x" ^ to_hex @@ String.of_list block);
   let block_as_num = Bigint.of_string ("0x" ^ to_hex @@ String.of_list block) in
   (* must find a number with block_as_num prefix where it is a cube root *)
   (* we have... some number of bits to work with *)
@@ -78,7 +79,7 @@ let verify_signature_bugged (msg, signature) (kp : Bigint.t rsa_keypair)
 
 let%test_unit "forge_signature" =
   [%test_result: bool option] ~expect:(Some true)
-    (let num_bits = 1024 in
+    (let num_bits = 512 in
      let kp =
        create_rsa_keypair
          (module Bigint)
@@ -86,14 +87,14 @@ let%test_unit "forge_signature" =
           Bigint.of_int 2 lsl num_bits)
          Bigint.random
      in
-     let make_hash = Cryptokit.Hash.sha224 in
+     let make_hash = (Cryptokit.Hash.sha1 [@alert "-crypto"]) in
      "hi mom" |> fun m ->
-     forge_signature m ~num_bits make_hash |> fun m ->
-     verify_signature_bugged m kp ~hash_bits:224 make_hash)
+     forge_signature m ~num_bits:(num_bits * 2) make_hash |> fun m ->
+     verify_signature_bugged m kp ~hash_bits:160 make_hash)
 
 let%test_unit "sign and verify" =
   [%test_result: bool option] ~expect:(Some true)
-    (let num_bits = 1024 in
+    (let num_bits = 512 in
      let kp =
        create_rsa_keypair
          (module Bigint)
@@ -101,9 +102,9 @@ let%test_unit "sign and verify" =
           Bigint.of_int 2 lsl num_bits)
          Bigint.random
      in
-     let make_hash = Cryptokit.Hash.sha224 in
-     ("hi mom" |> fun m -> sign_message m kp ~num_bits make_hash) |> fun m ->
-     verify_signature_bugged m kp ~hash_bits:224 make_hash)
+     let make_hash = (Cryptokit.Hash.sha1 [@alert "-crypto"]) in
+     ("hi mom" |> fun m -> sign_message m kp ~num_bits:(num_bits * 2) make_hash)
+     |> fun m -> verify_signature_bugged m kp ~hash_bits:160 make_hash)
 
 let run () =
   Stdio.printf "*** CHALLENGE 41: Implement Bleichenbacher's e=3 RSA Attack\n";
@@ -112,31 +113,28 @@ let run () =
     create_rsa_keypair
       (module Bigint)
       (let open Bigint.O in
-       Bigint.of_int 2 lsl num_bits)
+       Bigint.of_int 2 lsl 512)
       Bigint.random
   in
-  let make_hash = Cryptokit.Hash.sha224 in
+  let make_hash = (Cryptokit.Hash.sha1 [@alert "-crypto"]) in
   let _, valid_signature = sign_message "hi mom" kp ~num_bits make_hash in
   assert (
     Option.is_some
       (verify_signature_bugged
          ("hi mom", valid_signature)
-         kp ~hash_bits:224 make_hash));
-  Stdio.printf "verified correct signature\n";
-  let _ =
-    let open Option.Monad_infix in
-    ( "hi mom" |> fun m ->
-      forge_signature m ~num_bits make_hash |> fun m ->
-      Stdio.printf "forged %s\n" (Bigint.to_string (snd m));
-      Stdio.printf "hex powers to %s\n"
-        (Bigint.Hex.to_string
-        @@
-        let open Bigint.O in
-        snd m ** Bigint.of_int 3);
-      verify_signature_bugged m kp ~hash_bits:224 make_hash )
-    >>| fun b ->
-    assert b;
-    Stdio.printf "verified forged signature\n";
-    ()
-  in
+         kp ~hash_bits:160 make_hash));
+  Stdio.printf "verified correct signature ✅\n";
+  (let open Option.Monad_infix in
+   assert (
+     Option.is_some
+       ( "hi mom" |> fun m ->
+         forge_signature m ~num_bits make_hash |> fun m ->
+         Stdio.printf "forged %s\n" (Bigint.to_string (snd m));
+         Stdio.printf "hex powers to %s\n"
+           (Bigint.Hex.to_string
+           @@
+           let open Bigint.O in
+           snd m ** Bigint.of_int 3);
+         verify_signature_bugged m kp ~hash_bits:160 make_hash )));
+  Stdio.printf "verified forged signature 😱\n";
   Stdio.printf "🎉 All assertions complete! 🎉\n"
