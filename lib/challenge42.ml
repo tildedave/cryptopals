@@ -17,7 +17,7 @@ let sign_message msg (kp : Bigint.t rsa_keypair) ~(num_bits : int)
          String.to_list hash#result);
       ]
   in
-  let needed_digits = (num_bits / 8) - List.length suffix in
+  let needed_digits = (num_bits / 4) - List.length suffix in
   let block =
     List.concat
       [
@@ -43,7 +43,7 @@ let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
          String.to_list hash#result);
       ]
   in
-  let needed_digits = (num_bits / 8) - List.length suffix in
+  let needed_digits = (num_bits / 4) - List.length suffix in
   let block =
     List.concat
       [
