@@ -57,6 +57,35 @@ let%test_unit "sign and verify" =
           Bigint.of_int 2 ** Bigint.of_int num_bits)
          Bigint.random
      in
-     let make_hash = Cryptokit.Hash.sha224 in
+     let make_hash = (Cryptokit.Hash.sha1 [@alert "-crypto"]) in
      ("hi mom" |> fun m -> sign_message m kp ~num_bits make_hash) |> fun m ->
-     verify_signature_bugged m kp ~hash_bits:224 make_hash)
+     verify_signature_bugged m kp ~hash_bits:160 make_hash)
+
+(* attack:
+        00: 1 byte
+        ASN.1: 15 bytes
+        HASH: 160 bits of SHA1 (20 bytes)
+        ---
+        total 36 bytes long  (we'll use the same values here)
+
+        1024 bits - 128 bytes
+
+        D = numeric value of these bytes together (00 ASN.1 HASH)  (00 doesn't matter)
+        N = 2^288 - D (same for me)
+
+        2^3057 - 2^2360 + D * 2^2072 + garbage
+
+        3057 = 3072 - 15 -> same 15 factor for me.  1024 - 15 = 1009, so 2^1009.
+
+        The number of Fs seems somewhat arbitrary for the attack.  We can just
+        put 1 block or whatever.
+
+        Bit positions:
+
+        1010 to 1024 --> leading 0s             | Value 0
+        1001 to 1009 --> 1FF (single F block)    | 2^1010 - 2^1001
+        711 to 998 -- 00 + ASN.1 + HASH          | D * 2^711
+        rest -> garbage
+
+        OK, I suppose I could validate this numerically.  (with garbage = 0)
+*)
