@@ -3,9 +3,6 @@ open Rsa
 
 let asn1 = "\x30\x21\x30\x09\x06\x05\x2b\x0e\x03\x02\x1a\x05\x00\x04\x14"
 
-let to_hex s =
-  String.concat_map s ~f:(fun c -> Printf.sprintf "%02x" (Char.to_int c))
-
 let sign_message msg (kp : Bigint.t rsa_keypair) ~(num_bits : int)
     (make_hash : unit -> Cryptokit.hash) =
   let suffix =
