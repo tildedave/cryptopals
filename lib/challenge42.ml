@@ -28,7 +28,7 @@ let sign_message msg (kp : Bigint.t rsa_keypair) ~(num_bits : int)
     rsa_decrypt
       (module Bigint)
       kp
-      (Bigint.of_string ("0x" ^ to_hex @@ String.of_list block)) )
+      (Bigint.of_string ("0x" ^ Util.to_hex @@ String.of_list block)) )
 
 let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
   let suffix =
@@ -49,8 +49,9 @@ let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
         List.init (needed_digits - 4) ~f:(fun _ -> '\x00');
       ]
   in
-  Stdio.printf "block hex: %s\n" ("0x" ^ to_hex @@ String.of_list block);
-  let block_as_num = Bigint.of_string ("0x" ^ to_hex @@ String.of_list block) in
+  let block_as_num =
+    Bigint.of_string ("0x" ^ Util.to_hex @@ String.of_list block)
+  in
   (* must find a number with block_as_num prefix where it is a cube root *)
   (* we have... some number of bits to work with *)
   let result =
@@ -65,17 +66,20 @@ let verify_signature_bugged (msg, signature) (kp : Bigint.t rsa_keypair)
   let block = rsa_encrypt (module Bigint) kp signature in
   let str = Bigint.Hex.to_string block in
   (* here is where we are lazy and not verify the block size *)
-  let open Option.Let_syntax in
-  let%bind pos = String.substr_index str ~pattern:(to_hex asn1) in
-  let hash_val =
-    String.sub ~pos:(pos + String.length (to_hex asn1)) ~len:(hash_bits / 4) str
-  in
-  let hash = make_hash () in
-  hash#add_string msg;
-  if equal_string (to_hex hash#result) hash_val then Some true else None
+  let open Option.Monad_infix in
+  ( String.substr_index str ~pattern:(Util.to_hex asn1) >>| fun pos ->
+    let hash_val =
+      String.sub
+        ~pos:(pos + String.length (Util.to_hex asn1))
+        ~len:(hash_bits / 4) str
+    in
+    let hash = make_hash () in
+    hash#add_string msg;
+    if equal_string (Util.to_hex hash#result) hash_val then true else false )
+  |> fun o -> Option.is_some o && Option.value_exn o
 
 let%test_unit "forge_signature" =
-  [%test_result: bool option] ~expect:(Some true)
+  [%test_result: bool] ~expect:true
     (let num_bits = 512 in
      let kp =
        create_rsa_keypair
@@ -90,7 +94,7 @@ let%test_unit "forge_signature" =
      verify_signature_bugged m kp ~hash_bits:160 make_hash)
 
 let%test_unit "sign and verify" =
-  [%test_result: bool option] ~expect:(Some true)
+  [%test_result: bool] ~expect:true
     (let num_bits = 512 in
      let kp =
        create_rsa_keypair
@@ -116,22 +120,20 @@ let run () =
   let make_hash = (Cryptokit.Hash.sha1 [@alert "-crypto"]) in
   let _, valid_signature = sign_message "hi mom" kp ~num_bits make_hash in
   assert (
-    Option.is_some
-      (verify_signature_bugged
-         ("hi mom", valid_signature)
-         kp ~hash_bits:160 make_hash));
+    verify_signature_bugged
+      ("hi mom", valid_signature)
+      kp ~hash_bits:160 make_hash);
   Stdio.printf "verified correct signature ✅\n";
   (let open Option.Monad_infix in
    assert (
-     Option.is_some
-       ( "hi mom" |> fun m ->
-         forge_signature m ~num_bits make_hash |> fun m ->
-         Stdio.printf "forged %s\n" (Bigint.to_string (snd m));
-         Stdio.printf "hex powers to %s\n"
-           (Bigint.Hex.to_string
-           @@
-           let open Bigint.O in
-           snd m ** Bigint.of_int 3);
-         verify_signature_bugged m kp ~hash_bits:160 make_hash )));
+     "hi mom" |> fun m ->
+     forge_signature m ~num_bits make_hash |> fun m ->
+     Stdio.printf "forged %s\n" (Bigint.to_string (snd m));
+     Stdio.printf "hex powers to %s\n"
+       (Bigint.Hex.to_string
+       @@
+       let open Bigint.O in
+       snd m ** Bigint.of_int 3);
+     verify_signature_bugged m kp ~hash_bits:160 make_hash));
   Stdio.printf "verified forged signature 😱\n";
   Stdio.printf "🎉 All assertions complete! 🎉\n"
