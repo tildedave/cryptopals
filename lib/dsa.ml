@@ -1,11 +1,11 @@
 open Base
 open Numtheory
 
-type 'a dsa_params = { p : 'a; q : 'a; g : 'a }
+type 'a dsa_params = { p : 'a; q : 'a; g : 'a; hasher : string -> 'a }
 type 'a dsa_keypair = { params : 'a dsa_params; pub : 'a; priv : 'a }
 
 let create_dsa_keypair (type a) (module D : EuclideanDomain with type t = a)
-    { p; q; g } (randomizer : a -> a) =
+    { p; q; g } (randomizer : a -> a) (hasher : string -> a) =
   let open D in
   let x = randomizer (q - of_int 2) + of_int 1 in
   let module G =
@@ -17,7 +17,7 @@ let create_dsa_keypair (type a) (module D : EuclideanDomain with type t = a)
         let x = p
       end) in
   let y = groupexp (module G) g (module D) x in
-  { params = { p; q; g }; priv = x; pub = y }
+  { params = { p; q; g; hasher }; priv = x; pub = y }
 
 let bigint_sha224_hasher msg =
   let h = Cryptokit.Hash.sha224 () in
@@ -25,9 +25,9 @@ let bigint_sha224_hasher msg =
   h#result |> Util.to_hex |> (fun s -> "0x" ^ s) |> Bigint.of_string
 
 let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
-    { params; pub; priv } msg (randomizer : a -> a) (hasher : string -> a) =
+    { params; pub; priv } msg (randomizer : a -> a) =
   let open D in
-  let { p; q; g } = params in
+  let { p; q; g; hasher } = params in
   let k = randomizer (q - of_int 2) + of_int 1 in
   let module GP =
     Make
@@ -56,8 +56,8 @@ let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
   (r, s)
 
 let dsa_verify (type a) (module D : EuclideanDomain with type t = a)
-    { params; pub; priv } msg (r, s) (hasher : string -> a) =
-  let { p; q; g } = params in
+    { params; pub; priv } msg (r, s) =
+  let { p; q; g; hasher } = params in
   let open D in
   (* TODO: don't have a bounds mechanism in D yet so can't verify yet.
      actually I suppose we could hack this with is_negative and some subtractions, but meh *)
@@ -86,9 +86,6 @@ let dsa_verify (type a) (module D : EuclideanDomain with type t = a)
       (groupexp (module GP) pub (module D) u2)
     % p % q
   in
-  Stdio.printf "%s vs %s\n"
-    (Sexp.to_string @@ sexp_of_t v)
-    (Sexp.to_string @@ sexp_of_t r);
   D.equal v r
 
 let given_dsa_params =
@@ -100,18 +97,19 @@ let given_dsa_params =
     g =
       Bigint.of_string
         "0x5958c9d3898b224b12672c0b98e06c60df923cb8bc999d119458fef538b8fa4046c8db53039db620c094c9fa077ef389b5322a559946a71903f990f1f7e0e025e2d7f7cf494aff1a0470f5b64c36b625a097f1651fe775323556fe00b3608c887892878480e99041be601a62166ca6894bdd41a7054ec89f756ba9fc95302291";
+    hasher = bigint_sha224_hasher;
   }
 
 let%test_unit "dsa sign and verifiy" =
   [%test_result: bool] ~expect:true
     (let kp =
-       create_dsa_keypair (module Bigint) given_dsa_params Bigint.random
+       create_dsa_keypair
+         (module Bigint)
+         given_dsa_params Bigint.random bigint_sha224_hasher
      in
      let msg =
        "He was baby tuckoo. The moocow came down the road where Betty Byrne \
         lived: she sold lemon platt."
      in
-     let r, s =
-       dsa_sign (module Bigint) kp msg Bigint.random bigint_sha224_hasher
-     in
-     dsa_verify (module Bigint) kp msg (r, s) bigint_sha224_hasher)
+     let r, s = dsa_sign (module Bigint) kp msg Bigint.random in
+     dsa_verify (module Bigint) kp msg (r, s))
