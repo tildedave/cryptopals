@@ -20,9 +20,11 @@ let create_dsa_keypair (type a) (module D : EuclideanDomain with type t = a)
   { params = { p; q; g; hasher }; priv = x; pub = y }
 
 let bigint_sha224_hasher msg =
-  let h = Cryptokit.Hash.sha224 () in
-  h#add_string msg;
-  h#result |> Util.to_hex |> (fun s -> "0x" ^ s) |> Bigint.of_string
+  Cryptokit.hash_string (Cryptokit.Hash.sha224 ()) msg |> Util.to_hex_num
+
+let bigint_sha1_hasher msg =
+  Cryptokit.hash_string (Cryptokit.Hash.sha1 () [@alert "-crypto"]) msg
+  |> Util.to_hex_num
 
 (* nonce only exposed for testing, would not be exposed in reality *)
 type 'a dsa_signature = { msg : string; signature : 'a * 'a; nonce : 'a }
@@ -31,7 +33,13 @@ let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
     { params; pub; priv } msg (randomizer : a -> a) =
   let open D in
   let { p; q; g; hasher } = params in
-  let k = randomizer (q - of_int 2) + of_int 1 in
+  let k =
+    let rec choose_k () =
+      let r = randomizer (q - of_int 2) in
+      if is_negative r || equal r zero then choose_k () else r
+    in
+    choose_k ()
+  in
   let module GP =
     Make
       (D)

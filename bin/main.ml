@@ -36,6 +36,7 @@ let challenge_map =
       (40, Challenge40.run);
       (41, Challenge41.run);
       (42, Challenge42.run);
+      (43, Challenge43.run);
     ]
 
 let () =

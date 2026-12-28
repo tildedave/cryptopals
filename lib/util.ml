@@ -59,3 +59,5 @@ let int32_as_word_to_int x = Int32.to_int_trunc x land 0xFFFFFFFF
 
 let to_hex s =
   String.concat_map s ~f:(fun c -> Printf.sprintf "%02x" (Char.to_int c))
+
+let to_hex_num s = s |> to_hex |> fun s -> Bigint.of_string ("0x" ^ s)
