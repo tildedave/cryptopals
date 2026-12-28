@@ -24,6 +24,9 @@ let bigint_sha224_hasher msg =
   h#add_string msg;
   h#result |> Util.to_hex |> (fun s -> "0x" ^ s) |> Bigint.of_string
 
+(* nonce only exposed for testing, would not be exposed in reality *)
+type 'a dsa_signature = { msg : string; signature : 'a * 'a; nonce : 'a }
+
 let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
     { params; pub; priv } msg (randomizer : a -> a) =
   let open D in
@@ -53,10 +56,11 @@ let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
     inv k * (hasher msg + (priv * r))
   in
   assert (not (equal s zero));
-  (r, s)
+  { msg; signature = (r, s); nonce = k }
 
 let dsa_verify (type a) (module D : EuclideanDomain with type t = a)
-    { params; pub; priv } msg (r, s) =
+    { params; pub; priv } { msg; signature } =
+  let r, s = signature in
   let { p; q; g; hasher } = params in
   let open D in
   (* TODO: don't have a bounds mechanism in D yet so can't verify yet.
@@ -111,5 +115,5 @@ let%test_unit "dsa sign and verifiy" =
        "He was baby tuckoo. The moocow came down the road where Betty Byrne \
         lived: she sold lemon platt."
      in
-     let r, s = dsa_sign (module Bigint) kp msg Bigint.random in
-     dsa_verify (module Bigint) kp msg (r, s))
+     dsa_verify (module Bigint) kp
+     @@ dsa_sign (module Bigint) kp msg Bigint.random)

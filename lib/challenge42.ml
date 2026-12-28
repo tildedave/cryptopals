@@ -108,7 +108,7 @@ let%test_unit "sign and verify" =
      |> fun m -> verify_signature_bugged m kp ~hash_bits:160 make_hash)
 
 let run () =
-  Stdio.printf "*** CHALLENGE 41: Implement Bleichenbacher's e=3 RSA Attack\n";
+  Stdio.printf "*** CHALLENGE 42: Implement Bleichenbacher's e=3 RSA Attack\n";
   let num_bits = 1024 in
   let kp =
     create_rsa_keypair
