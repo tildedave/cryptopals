@@ -2,6 +2,8 @@ open Base
 open Numtheory
 
 type 'a dsa_params = { p : 'a; q : 'a; g : 'a; hasher : string -> 'a }
+[@@deriving show]
+
 type 'a dsa_keypair = { params : 'a dsa_params; pub : 'a; priv : 'a }
 
 let create_dsa_keypair (type a) (module D : EuclideanDomain with type t = a)
@@ -28,6 +30,7 @@ let bigint_sha1_hasher msg =
 
 (* nonce only exposed for testing, would not be exposed in reality *)
 type 'a dsa_signature = { msg : string; signature : 'a * 'a; nonce : 'a }
+[@@deriving show]
 
 let dsa_sign (type a) (module D : EuclideanDomain with type t = a)
     { params; pub; priv } msg (randomizer : a -> a) =

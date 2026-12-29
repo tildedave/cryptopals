@@ -3,7 +3,7 @@ open Dsa
 open Numtheory
 
 let recover_private_key (type a) (module D : EuclideanDomain with type t = a)
-    { params; pub; priv = _ } { msg; signature = r, s; nonce = k } =
+    { params; pub = _; priv = _ } { msg; signature = r, s; nonce = k } =
   let { p; q; g; hasher } = params in
   let open D in
   invmod_exn (module D) r q * ((s * k) - hasher msg) % q
