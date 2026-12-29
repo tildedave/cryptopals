@@ -136,16 +136,10 @@ let run () =
         priv = Bigint.zero;
       }
     in
-    let priv =
-      Challenge43.recover_private_key (module Bigint) kp { sig1 with nonce = k }
-    in
+    let priv = Challenge43.recover_private_key kp { sig1 with nonce = k } in
     let kp = { kp with priv } in
-    let r1, s1 =
-      (dsa_sign (module Bigint) kp sig1.msg (fun _ -> k)).signature
-    in
-    let r2, s2 =
-      (dsa_sign (module Bigint) kp sig2.msg (fun _ -> k)).signature
-    in
+    let r1, s1 = (dsa_sign kp sig1.msg (fun _ -> k)).signature in
+    let r2, s2 = (dsa_sign kp sig2.msg (fun _ -> k)).signature in
     assert (Bigint.equal r1 (fst sig1.signature));
     assert (Bigint.equal s1 (snd sig1.signature));
     assert (Bigint.equal r2 (fst sig2.signature));

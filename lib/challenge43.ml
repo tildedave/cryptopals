@@ -2,17 +2,16 @@ open Base
 open Dsa
 open Numtheory
 
-let recover_private_key (type a) (module D : EuclideanDomain with type t = a)
-    { params; pub = _; priv = _ } { msg; signature = r, s; nonce = k } =
-  let { p; q; g; hasher } = params in
+let recover_private_key (type a) ({ params; pub = _; priv = _ } : a dsa_keypair)
+    { msg; signature = r, s; nonce = k } =
+  let { p; q; g; hasher; grp } = params in
+  let (module D) = grp in
   let open D in
   invmod_exn (module D) r q * ((s * k) - hasher msg) % q
 
 let%test_unit "recover_private_key" =
   let kp =
-    create_dsa_keypair
-      (module Bigint)
-      given_dsa_params Bigint.random bigint_sha224_hasher
+    create_dsa_keypair given_dsa_params Bigint.random bigint_sha224_hasher
   in
   let msg =
     {|A Phoenician named Phlebas forgot
@@ -22,10 +21,7 @@ Since he’d met his demise
 And been left in the ocean to rot.|}
   in
   [%test_result: Bigint.t] ~expect:kp.priv
-    (recover_private_key
-       (module Bigint)
-       kp
-       (dsa_sign (module Bigint) kp msg Bigint.random))
+    (recover_private_key kp (dsa_sign kp msg Bigint.random))
 
 let%test_unit "sha1 works like I expect" =
   let msg =
@@ -72,16 +68,11 @@ So be friendly, a matter of life and death, just like a etch-a-sketch
     List.find_map
       ~f:(fun nonce ->
         let x =
-          recover_private_key
-            (module Bigint)
-            kp
+          recover_private_key kp
             { given_signature with nonce = Bigint.of_int nonce }
         in
         let signed =
-          dsa_sign
-            (module Bigint)
-            { kp with priv = x } msg
-            (fun _ -> Bigint.of_int nonce)
+          dsa_sign { kp with priv = x } msg (fun _ -> Bigint.of_int nonce)
         in
         let r', s' = signed.signature in
         if Bigint.equal r r' && Bigint.equal s s' then Some { kp with priv = x }
