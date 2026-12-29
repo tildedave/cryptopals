@@ -10,9 +10,7 @@ let recover_private_key (type a) ({ params; pub = _; priv = _ } : a dsa_keypair)
   invmod_exn (module D) r q * ((s * k) - hasher msg) % q
 
 let%test_unit "recover_private_key" =
-  let kp =
-    create_dsa_keypair given_dsa_params Bigint.random bigint_sha224_hasher
-  in
+  let kp = create_dsa_keypair given_dsa_params Bigint.random in
   let msg =
     {|A Phoenician named Phlebas forgot
 About birds and his business—the lot,

@@ -12,8 +12,8 @@ type 'a dsa_params = {
 
 type 'a dsa_keypair = { params : 'a dsa_params; pub : 'a; priv : 'a }
 
-let create_dsa_keypair (type a) ({ p; q; g; grp } : a dsa_params)
-    (randomizer : a -> a) (hasher : string -> a) =
+let create_dsa_keypair (type a) ({ p; q; g; grp; hasher } : a dsa_params)
+    (randomizer : a -> a) =
   let (module D) = grp in
   let open D in
   let x = randomizer (q - of_int 2) + of_int 1 in
@@ -68,7 +68,8 @@ let dsa_sign (type a) ({ params; pub; priv } : a dsa_keypair) msg
         let x = q
       end) in
   let r = groupexp (module GP) g (module D) k % q in
-  assert (not (equal r zero));
+  (* assert (not (equal r zero)); *)
+  (* Must disable this for challenge 45 *)
   (* must handle reselection for r = 0 / s = 0 cases *)
   let s =
     let open GQ in
@@ -127,9 +128,7 @@ let given_dsa_params =
 
 let%test_unit "dsa sign and verifiy" =
   [%test_result: bool] ~expect:true
-    (let kp =
-       create_dsa_keypair given_dsa_params Bigint.random bigint_sha224_hasher
-     in
+    (let kp = create_dsa_keypair given_dsa_params Bigint.random in
      let msg =
        "He was baby tuckoo. The moocow came down the road where Betty Byrne \
         lived: she sold lemon platt."
