@@ -28,7 +28,7 @@ let run () =
       end) in
   let ciphertext_ =
     let open M in
-    groupexp_bigint (module M) s (fst kp.public_key) * ciphertext
+    groupexp_bigint (module M) s kp.public_key * ciphertext
   in
   let p_ = string_to_rsa_num (rsa_decrypt_string kp ciphertext_) in
   let p =

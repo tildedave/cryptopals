@@ -4,10 +4,11 @@ open Numtheory
 (* well, because I implemented egcd and invmod already, I will also do prime gen :-) *)
 
 type 'a rsa_keypair = {
-  public_key : 'a * 'a;
-  private_key : 'a * 'a;
+  public_key : 'a;
+  private_key : 'a;
   modulus : 'a;
-  grp : (module EuclideanDomain with type t = 'a); [@opaque]
+  grp : (module Group with type t = 'a); [@opaque]
+  dom : (module EuclideanDomain with type t = 'a); [@opaque]
 }
 [@@deriving show]
 
@@ -20,27 +21,29 @@ let rec create_rsa_keypair : type a.
   let n = p * q in
   let et = (p - one) * (q - one) in
   let e = of_int 3 in
-  match invmod (module D) e et with
-  | Some d ->
-      {
-        public_key = (e, n);
-        private_key = (d, n);
-        modulus = n;
-        grp = (module D);
-      }
-  | None -> create_rsa_keypair (module D) ub randomizer
-
-let rsa_encrypt (type a)
-    ({ public_key = e, n; private_key = _; grp } : a rsa_keypair) m =
   let module G =
     Make
-      ((val grp))
+      (D)
       (struct
         type t = a
 
         let x = n
       end) in
-  groupexp (module G) m grp e
+  match invmod (module D) e et with
+  | Some d ->
+      {
+        public_key = e;
+        private_key = d;
+        modulus = n;
+        dom = (module D);
+        grp = (module G);
+      }
+  | None -> create_rsa_keypair (module D) ub randomizer
+
+let rsa_encrypt (type a)
+    ({ public_key = e; private_key = _; modulus = n; grp; dom } : a rsa_keypair)
+    m =
+  groupexp grp m dom e
 
 (* we have a bug with modexp
 
@@ -56,16 +59,9 @@ OK this is just intermediate truncation.  int module considered harmful always
 *)
 
 let rsa_decrypt (type a)
-    ({ public_key = _; private_key = d, n; grp } : a rsa_keypair) c =
-  let module G =
-    Make
-      ((val grp))
-      (struct
-        type t = a
-
-        let x = n
-      end) in
-  groupexp (module G) c grp d
+    ({ public_key = _; private_key = d; modulus = n; grp; dom } : a rsa_keypair)
+    c =
+  groupexp grp c dom d
 (* in
   Stdio.printf "%s ** %s mod %s = %s\n"
     (Sexp.to_string (D.sexp_of_t c))
