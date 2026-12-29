@@ -14,18 +14,17 @@ type 'a dsa_keypair = { params : 'a dsa_params; pub : 'a; priv : 'a }
 
 let create_dsa_keypair (type a) ({ p; q; g; grp; hasher } : a dsa_params)
     (randomizer : a -> a) =
-  let (module D) = grp in
-  let open D in
+  let open (val grp) in
   let x = randomizer (q - of_int 2) + of_int 1 in
   let module G =
     Make
-      (D)
+      ((val grp))
       (struct
         type t = a
 
         let x = p
       end) in
-  let y = groupexp (module G) g (module D) x in
+  let y = groupexp (module G) g grp x in
   { params = { p; q; g; hasher; grp }; priv = x; pub = y }
 
 let bigint_sha224_hasher msg =
