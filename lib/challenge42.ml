@@ -25,9 +25,7 @@ let sign_message msg (kp : Bigint.t rsa_keypair) ~(num_bits : int)
       ]
   in
   ( msg,
-    rsa_decrypt
-      (module Bigint)
-      kp
+    rsa_decrypt kp
       (Bigint.of_string ("0x" ^ Util.to_hex @@ String.of_list block)) )
 
 let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
@@ -63,7 +61,7 @@ let forge_signature msg ~num_bits (make_hash : unit -> Cryptokit.hash) =
 
 let verify_signature_bugged (msg, signature) (kp : Bigint.t rsa_keypair)
     ~hash_bits (make_hash : unit -> Cryptokit.hash) =
-  let block = rsa_encrypt (module Bigint) kp signature in
+  let block = rsa_encrypt kp signature in
   let str = Bigint.Hex.to_string block in
   (* here is where we are lazy and not verify the block size *)
   let open Option.Monad_infix in

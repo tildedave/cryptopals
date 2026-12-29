@@ -7,7 +7,9 @@ type 'a rsa_keypair = {
   public_key : 'a * 'a;
   private_key : 'a * 'a;
   modulus : 'a;
+  grp : (module EuclideanDomain with type t = 'a); [@opaque]
 }
+[@@deriving show]
 
 let rec create_rsa_keypair : type a.
     (module EuclideanDomain with type t = a) -> a -> (a -> a) -> a rsa_keypair =
@@ -19,20 +21,26 @@ let rec create_rsa_keypair : type a.
   let et = (p - one) * (q - one) in
   let e = of_int 3 in
   match invmod (module D) e et with
-  | Some d -> { public_key = (e, n); private_key = (d, n); modulus = n }
+  | Some d ->
+      {
+        public_key = (e, n);
+        private_key = (d, n);
+        modulus = n;
+        grp = (module D);
+      }
   | None -> create_rsa_keypair (module D) ub randomizer
 
-let rsa_encrypt (type a) (module D : EuclideanDomain with type t = a)
-    { public_key = e, n; private_key = _ } m =
+let rsa_encrypt (type a)
+    ({ public_key = e, n; private_key = _; grp } : a rsa_keypair) m =
   let module G =
     Make
-      (D)
+      ((val grp))
       (struct
-        type t = D.t
+        type t = a
 
         let x = n
       end) in
-  groupexp (module G) m (module D) e
+  groupexp (module G) m grp e
 
 (* we have a bug with modexp
 
@@ -47,17 +55,17 @@ OK this is just intermediate truncation.  int module considered harmful always
 
 *)
 
-let rsa_decrypt (type a) (module D : EuclideanDomain with type t = a)
-    { public_key = _; private_key = d, n } c =
+let rsa_decrypt (type a)
+    ({ public_key = _; private_key = d, n; grp } : a rsa_keypair) c =
   let module G =
     Make
-      (D)
+      ((val grp))
       (struct
-        type t = D.t
+        type t = a
 
         let x = n
       end) in
-  groupexp (module G) c (module D) d
+  groupexp (module G) c grp d
 (* in
   Stdio.printf "%s ** %s mod %s = %s\n"
     (Sexp.to_string (D.sexp_of_t c))
@@ -69,7 +77,7 @@ let rsa_decrypt (type a) (module D : EuclideanDomain with type t = a)
 let%test_unit "rsa encrypt/decrypt (small numbers)" =
   [%test_result: int] ~expect:42
     (let kp = create_rsa_keypair (module Int) 2000 Random.int in
-     rsa_decrypt (module Int) kp (rsa_encrypt (module Int) kp 42))
+     rsa_decrypt kp (rsa_encrypt kp 42))
 
 let%test_unit "rsa encrypt/decrypt (big numbers)" =
   [%test_result: int] ~expect:42
@@ -79,11 +87,7 @@ let%test_unit "rsa encrypt/decrypt (big numbers)" =
          (Bigint.of_string "1000000000000000000000000000000")
          Bigint.random
      in
-     Bigint.to_int_exn
-       (rsa_decrypt
-          (module Bigint)
-          kp
-          (rsa_encrypt (module Bigint) kp (Bigint.of_int 42))))
+     Bigint.to_int_exn (rsa_decrypt kp (rsa_encrypt kp (Bigint.of_int 42))))
 
 let string_to_rsa_num s =
   s |> String.concat_map ~f:(fun ch -> Printf.sprintf "%02x" (Char.to_int ch))
@@ -98,7 +102,7 @@ let rsa_encrypt_string kp s =
       (Bigint.to_string n)
       (Bigint.to_string kp.modulus)
       ())
-  |> rsa_encrypt (module Bigint) kp
+  |> rsa_encrypt kp
 
 let rsa_num_to_string n =
   n |> Bigint.Hex.to_string
@@ -114,8 +118,7 @@ let rsa_num_to_string n =
   |> String.of_list
 
 (* now we have a string in hex-ish notation, need to convert each Char back to the string *)
-let rsa_decrypt_string kp n =
-  n |> rsa_decrypt (module Bigint) kp |> rsa_num_to_string
+let rsa_decrypt_string kp n = n |> rsa_decrypt kp |> rsa_num_to_string
 
 (* modulo n means any string we encrypt has to be < the modulus *)
 let%test_unit "rsa encrypt/decrypt strings" =
