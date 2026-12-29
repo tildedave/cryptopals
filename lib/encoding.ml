@@ -25,7 +25,7 @@ let base64_char_to_int c =
 
 let int_to_base64_char i = base64_alphabet.[i]
 
-let to_hex_string bytes =
+let to_hex_string ?(validate = true) bytes =
   let l = Bytes.length bytes in
   let s = Bytes.create (l * 2) in
   let rec fill_string i =
@@ -36,7 +36,7 @@ let to_hex_string bytes =
       fill_string (i + 2))
     else ()
   in
-  assert (l mod 2 == 0);
+  if validate then assert (l mod 2 == 0);
   fill_string 0;
   Bytes.to_string s
 
