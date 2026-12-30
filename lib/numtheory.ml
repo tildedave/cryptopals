@@ -261,3 +261,7 @@ let crt_inductive (type a) (module D : EuclideanDomain with type t = a) l =
 let%test_unit "crt_inductive" =
   [%test_result: int] ~expect:23
     (crt_inductive (module Int) [ (2, 3); (3, 5); (2, 7) ])
+
+let div_upper (type a) (module D : EuclideanDomain with type t = a) x y =
+  let open D in
+  (x + (y - D.of_int 1)) / y
